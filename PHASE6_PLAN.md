@@ -1,6 +1,6 @@
 # Phase 6 Plan: Digital Twin and Recovery Simulation
 
-**Status:** Scope and decisions D1-D7 confirmed by the owner on 2026-12-15. Implementation not started.
+**Status:** Scope and decisions D1-D7 confirmed by the owner on 2026-12-15 (D8 recorded during slice 6.5). Slices 6.-1 to 6.5 are implemented and merged; 6.6 (optional live calibration) is not done. Open: F12 (recorded exception awaiting an owner decision) and the unvalidated live PromQL.
 
 **Progress convention:** a box is ticked (`[x]`) only once that step is implemented,
 its tests pass, and (for slices) its PR is merged. Never tick ahead of the work.
@@ -280,7 +280,7 @@ and a short note is appended under "Slice notes" below. Tick boxes only then.
   - [x] `--set` threshold sweeps.
   - [x] Determinism test: two runs byte-identical.
   - [x] Isolation test: `socket.socket.connect` and `httpx.AsyncClient.request` patched to raise across every scenario.
-- [ ] **6.5 Fix what the twin found** (branch per fix, `phase6/6.5-fN`)
+- [x] **6.5 Fix what the twin found** (branch per fix, `phase6/6.5-fN`)
   - [x] F1 dry-run proposal duplication and unbounded growth.
   - [x] F2 pending proposals never expire.
   - [x] F3 verification passes on first poll (needs an application-level postcondition).
@@ -291,7 +291,7 @@ and a short note is appended under "Slice notes" below. Tick boxes only then.
   - [x] F8 retain the execution task.
   - [x] F10 transient burst outlives the debounce (design decision: shorter windows or a rate-based rule).
   - [x] F11 analyzer drifts to the wrong service while anomalies drain.
-  - [ ] Baseline updated deliberately after each fix; roadmap and README updated.
+  - [x] Baseline updated deliberately after each fix; roadmap and README updated.
 - [ ] **6.6 (optional) Calibration** (branch `phase6/6.6-calibration`)
   - [ ] Record real Prometheus values from one live Compose run of `payment_injected_503`.
   - [ ] Twin counts fall within a stated tolerance, or the gap is documented.
@@ -327,14 +327,14 @@ _Appended as slices complete._
 
 Tick only when verified, not when planned.
 
-- [ ] Scenarios are repeatable: two runs with the same input produce identical output.
-- [ ] The simulator cannot call live service, admin, Prometheus, or recovery endpoints (isolation tests pass).
-- [ ] High-risk or ambiguous scenarios (`insufficient_evidence`, monitoring loss, simultaneous failures, no traffic) never execute an action.
-- [ ] A scenario lacking evidence ends in "unknown / no action", never "healthy".
-- [ ] Changing a threshold or policy can be compared against the baseline scenario set with a readable diff.
-- [ ] The report states detection/recovery times, false actions, missed detections, and uncertainty.
-- [ ] All simulated output is labelled simulated.
-- [ ] Phases 1-5 behaviour is unchanged by slice 6.0 (existing tests green, characterization tests added).
+- [x] Scenarios are repeatable: two runs with the same input produce identical output.
+- [x] The simulator cannot call live service, admin, Prometheus, or recovery endpoints (isolation tests pass).
+- [x] High-risk or ambiguous scenarios (`insufficient_evidence`, monitoring loss, simultaneous failures, no traffic) never execute an action.
+- [x] A scenario lacking evidence ends in "unknown / no action", never "healthy".
+- [x] Changing a threshold or policy can be compared against the baseline scenario set with a readable diff.
+- [x] The report states detection/recovery times, false actions, missed detections, and uncertainty.
+- [x] All simulated output is labelled simulated.
+- [x] Phases 1-5 behaviour is unchanged by slice 6.0 (existing tests green, characterization tests added).
 - [ ] F1-F12 are each fixed or have a recorded, accepted exception (F12 is a recorded exception pending an owner decision).
 
 ## 14. Out of scope
