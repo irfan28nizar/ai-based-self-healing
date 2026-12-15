@@ -58,6 +58,7 @@ async def metrics():
 
 @app.post("/orders", response_model=OrderResponse, status_code=201)
 async def create_order(order: OrderRequest) -> OrderResponse:
+    dependency_name = "User"
     try:
         async with httpx.AsyncClient(timeout=5) as client:
             user_response = await request_dependency(
@@ -75,6 +76,7 @@ async def create_order(order: OrderRequest) -> OrderResponse:
                 record_business_event("order-service", "order_creation", "dependency_error")
                 raise_dependency_failure("User", user_response.status_code)
 
+            dependency_name = "Payment"
             payment_response = await request_dependency(
                 client,
                 "POST",
@@ -92,7 +94,7 @@ async def create_order(order: OrderRequest) -> OrderResponse:
         )
         raise HTTPException(
             status_code=502,
-            detail=f"Dependency unavailable: {error.request.url}",
+            detail=f"{dependency_name} service unavailable",
         ) from error
 
     transaction_id = payment_response.json()["transaction_id"]
