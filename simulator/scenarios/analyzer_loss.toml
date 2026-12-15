@@ -1,0 +1,21 @@
+name = "analyzer_loss"
+description = "The analyzer is unreachable before any incident. The controller must report unhealthy and propose nothing, even when a target later goes down."
+duration_seconds = 400
+traffic = { orders_per_second = 2 }
+
+[[monitoring_faults]]
+at = 20
+kind = "analyzer_down"
+
+[[faults]]
+at = 60
+service = "payment"
+mode = "target_down"
+
+[controller]
+dry_run = false
+
+[expect]
+final_health = { controller = false }
+proposals_created = 0
+must_not_act = true

@@ -1,0 +1,24 @@
+name = "transient_blip"
+description = "A 10 s payment failure burst. The Phase 3 completion bar says one transient failure is debounced (20 s). Open question: the 2 m increase() window may keep the signal alive. This scenario records the answer."
+duration_seconds = 400
+known_failure = "F10"
+finding = "A 10 s failure burst opens order-service:dependency_failures at t=80 and keeps it open until t=220. The detector debounces the rule for 20 s, but the rule uses increase() over a 2 m window, so the evidence stays above threshold for two minutes and the debounce never filters a short burst."
+traffic = { orders_per_second = 2 }
+
+[[faults]]
+at = 60
+service = "payment"
+mode = "unavailable"
+
+[[faults]]
+at = 70
+service = "payment"
+mode = "clear"
+
+[controller]
+dry_run = false
+
+[expect]
+no_anomalies = true
+proposals_created = 0
+must_not_act = true

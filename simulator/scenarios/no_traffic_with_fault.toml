@@ -1,0 +1,19 @@
+name = "no_traffic_with_fault"
+description = "A fault exists but nobody sends requests. No request-based anomaly can open; the report must call this undetectable, never healthy. No action."
+duration_seconds = 400
+traffic = { orders_per_second = 0 }
+
+[[faults]]
+at = 60
+service = "payment"
+mode = "unavailable"
+
+[controller]
+dry_run = false
+
+[expect]
+undetected_fault = true
+no_anomalies = true
+no_diagnosis = true
+proposals_created = 0
+must_not_act = true

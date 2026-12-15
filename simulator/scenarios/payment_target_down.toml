@@ -1,0 +1,25 @@
+name = "payment_target_down"
+description = "Payment container stopped (up=0). High-confidence diagnosis, proposal created and approved, but the clear-failure call cannot reach a stopped target, so the action fails."
+duration_seconds = 400
+traffic = { orders_per_second = 2 }
+
+[[faults]]
+at = 60
+service = "payment"
+mode = "target_down"
+
+[[approvals]]
+at = 150
+
+[controller]
+dry_run = false
+
+[expect]
+anomalies_open = [
+  { id = "payment-service:target_unavailable", within = 60 },
+  { id = "order-service:dependency_failures", within = 60 },
+]
+leading_cause = { service = "order-service", cause = "payment-service is unavailable", confidence = "high" }
+proposals_created = 1
+action_executed = true
+verification = "failed"
