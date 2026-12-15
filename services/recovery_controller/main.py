@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import uuid
 from collections import deque
 from dataclasses import dataclass, replace
@@ -72,6 +73,19 @@ POSTCONDITION_QUERY_TEMPLATE = (
     ' / sum(increase(http_requests_total{{service="{service}"}}[{window}]))'
     ' and on() (up{{job="{service}"}} == 1)'
 )
+
+
+APPROVER_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$")
+
+
+def clean_approver(value: str | None) -> str:
+    """Return a bounded approver name, or "unspecified". Claimed, not authenticated."""
+    if value is None:
+        return "unspecified"
+    value = value.strip()
+    if not APPROVER_PATTERN.match(value):
+        raise ValueError("invalid_approver")
+    return value
 
 
 def postcondition_query(service: str) -> str:
@@ -214,6 +228,11 @@ class Controller:
         self.last_successful_evaluation: str | None = None
         self.proposals: dict[str, dict[str, Any]] = {}
         self.audit: deque[dict[str, Any]] = deque(maxlen=200)
+        # Policy decisions (proposed / denied with reason), recorded only when a
+        # service's decision changes so a steady denial is one entry, not one per
+        # evaluation. Read by the incident recorder; bounded.
+        self.decisions: deque[dict[str, Any]] = deque(maxlen=200)
+        self._last_decision: dict[str, tuple[str, str]] = {}
         # cooldowns maps action_id → datetime of last completed action.
         self.cooldowns: dict[str, datetime] = {}
         # proposal_id -> last time its diagnosis was still implicating the action.
@@ -466,9 +485,10 @@ class Controller:
         )
         return proposal
 
-    def approve(self, proposal_id: str) -> dict[str, Any]:
+    def approve(self, proposal_id: str, approver: str | None = None) -> dict[str, Any]:
         """
-        Approve a pending proposal.
+        Approve a pending proposal. `approver` is a claimed name (no authentication
+        until Phase 8); it is validated and stored, "unspecified" when absent.
         Raises KeyError if not found.
         Raises ValueError with reason if the approval cannot proceed.
         """
@@ -477,6 +497,7 @@ class Controller:
             raise KeyError(proposal_id)
         if proposal["status"] not in ("pending",):
             raise ValueError(f"Cannot approve proposal with status {proposal['status']!r}")
+        approver_name = clean_approver(approver)  # validate before any state change
         if self.cfg.kill_switch:
             raise ValueError("kill_switch_active")
         # Stale approvals are rejected; the expiry was set at proposal creation.
@@ -494,11 +515,13 @@ class Controller:
             raise ValueError("proposal_expired")
         proposal["status"] = "approved"
         proposal["approved_at"] = iso(self._now())
+        proposal["approver"] = approver_name
         self._record_audit(
             proposal_id,
             "approved",
             proposal["service"],
             proposal["action_id"],
+            f"approver={proposal['approver']}",
         )
         logger.info("Proposal %s approved", proposal_id)
         return proposal
@@ -655,8 +678,10 @@ class Controller:
             allowed, reason, action_id = self._check_policy(diagnosis)
             if allowed and action_id:
                 self._create_proposal(diagnosis, action_id)
+                self._note_decision(diagnosis.get("service", "unknown"), "proposed", action_id, evaluated_at)
             else:
                 service = diagnosis.get("service", "unknown")
+                self._note_decision(service, "denied", reason, evaluated_at)
                 RC_PROPOSALS_DENIED.labels(service, reason).inc()
                 logger.debug("Proposal denied for %s: %s", service, reason)
 
@@ -684,6 +709,16 @@ class Controller:
                         if was_pending
                         else "proposal expiry elapsed before execution could start",
                     )
+
+    def _note_decision(self, service: str, outcome: str, detail: str, at: datetime) -> None:
+        """Record a policy decision when it differs from the service's last one."""
+        key = (outcome, detail)
+        if self._last_decision.get(service) == key:
+            return
+        self._last_decision[service] = key
+        self.decisions.append(
+            {"service": service, "outcome": outcome, "detail": detail, "decided_at": iso(at)}
+        )
 
     def _leading_action(self, diagnosis: dict[str, Any]) -> str | None:
         hypotheses = diagnosis.get("hypotheses") or []
@@ -795,15 +830,19 @@ async def get_proposal(proposal_id: str) -> dict[str, Any]:
     return proposal
 
 
+class ApproveRequest(BaseModel):
+    approver: str | None = None
+
+
 @app.post("/proposals/{proposal_id}/approve")
-async def approve_proposal(proposal_id: str) -> dict[str, Any]:
+async def approve_proposal(proposal_id: str, request: ApproveRequest | None = None) -> dict[str, Any]:
     """
     Approve a pending proposal. Approval is bound to this specific proposal ID
     and the expiry set at creation time; stale approvals are rejected.
     Schedules execution immediately as a background task.
     """
     try:
-        proposal = controller.approve(proposal_id)
+        proposal = controller.approve(proposal_id, request.approver if request else None)
     except KeyError:
         raise HTTPException(status_code=404, detail="Proposal not found")
     except ValueError as error:
@@ -829,6 +868,11 @@ async def set_kill_switch(request: KillSwitchRequest) -> dict[str, Any]:
     """
     controller.set_kill_switch(request.enabled)
     return {"kill_switch": controller.cfg.kill_switch}
+
+
+@app.get("/decisions")
+async def decisions() -> dict[str, Any]:
+    return {"decisions": list(controller.decisions)}
 
 
 @app.get("/audit")

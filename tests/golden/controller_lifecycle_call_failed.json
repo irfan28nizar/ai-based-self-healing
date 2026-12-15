@@ -11,7 +11,7 @@
     },
     {
       "action_id": "clear_payment_failure",
-      "detail": "",
+      "detail": "approver=unspecified",
       "event": "approved",
       "proposal_id": "id0001",
       "record_id": "id0003",
@@ -53,6 +53,7 @@
     {
       "action_id": "clear_payment_failure",
       "approved_at": "2026-12-01T00:00:06Z",
+      "approver": "unspecified",
       "cause": "payment-service is unavailable",
       "completed_at": "2026-12-01T00:00:10Z",
       "confidence": "high",

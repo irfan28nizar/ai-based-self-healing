@@ -14,6 +14,7 @@ The project includes the Phase 1 microservices, Phase 2 observability stack, a P
 | Anomaly detector | `http://localhost:8004` | Evaluates Prometheus signals and reports active anomalies. |
 | Root-cause analyzer | `http://localhost:8005` | Ranks likely causes for active anomalies and reports supporting evidence. |
 | Recovery controller | `http://localhost:8006` | Proposes and (when approved) executes allowlisted recovery actions. |
+| Incident recorder | `http://localhost:8007` | Read-only. Groups anomalies, diagnoses and actions into durable incident records (SQLite). |
 
 The API documentation is available at `/docs` on each service. Each service exposes Prometheus metrics at `/metrics`; the metrics endpoint stays available while application failures are injected. The detector exposes `/health`, `/anomalies`, and `/metrics`. It polls Prometheus every 10 seconds, requires a signal to persist for 20 seconds before opening an anomaly (and, for the error, latency and dependency rules, to still be present in a short recent window, `RECENT_WINDOW`, default 15 s, so a brief burst does not open an anomaly and a fixed fault stops triggering quickly), and waits 30 seconds of normal behavior before resolving it. Active state is held in memory and clears if the detector restarts.
 
@@ -144,6 +145,20 @@ An active diagnosis has this shape (observed values depend on the injected failu
 
 Each scenario in `simulator/scenarios/*.toml` has an `[expect]` block; a scenario marked `known_failure` documents an open defect and fails the test suite if it starts passing, so the marker is removed deliberately. The twin does not execute PromQL, so the live Compose demo is still the check for query correctness. See [PHASE6_PLAN.md](PHASE6_PLAN.md).
 
+## Incident recorder (Phase 7)
+
+`incident-recorder` (`http://localhost:8007`) polls the detector, analyzer and controller every 10 s and keeps one record per incident in SQLite on the `recorder-data` volume. It only reads; it cannot approve or execute anything, and the other components work the same if it is down.
+
+- An incident opens when an anomaly becomes active. It closes after 60 s with no active anomaly and no pending, approved or executing proposal. It has an `outcome`: `self_resolved`, `resolved_after_action`, `action_failed` (an executed action that did not verify), `unresolved_at_close` (open longer than six hours) or `monitoring_lost` (a source was unreadable for five minutes).
+- A record (`incident.v1`) holds anomalies, a diagnosis snapshot whenever the leading hypothesis changes, controller actions with the claimed approver and verification evidence, policy decisions and monitoring gaps. Free-text explanations are not stored.
+- If a source is unreachable or reports itself unhealthy, the recorder never opens or closes an incident on that data: `/health` returns `503` and the gap is written on the open incident.
+- Retention: 500 incidents or 30 days, whichever limit is reached first; open incidents are kept.
+
+```bash
+curl http://localhost:8007/incidents?state=open
+curl http://localhost:8007/incidents/inc-1
+```
+
 ## Metrics included
 
 - Request totals by service, method, route template, and status code.
@@ -208,7 +223,8 @@ curl http://localhost:8006/proposals
 Note that in Option A the allowlisted action calls `/admin/failure` on a stopped container, so it fails by design (the twin's `payment_target_down` scenario shows this); Option B is the path where approval can actually succeed. To execute, set `RC_DRY_RUN: "false"`, restart the controller, then approve:
 
 ```bash
-curl -X POST http://localhost:8006/proposals/{proposal_id}/approve
+curl -X POST http://localhost:8006/proposals/{proposal_id}/approve \
+  -H 'content-type: application/json' -d '{"approver": "your name"}'   # body optional; name is a claim, not authenticated
 curl http://localhost:8006/audit            # proposal, approval, execution and verification
 ```
 
@@ -223,7 +239,8 @@ After the action is called, the controller polls Prometheus for up to `RC_VERIFY
 | `GET` | `/health` | `200` if healthy, `503` if analyzer unreachable |
 | `GET` | `/proposals` | All proposals with their current status |
 | `GET` | `/proposals/{id}` | Single proposal detail |
-| `POST` | `/proposals/{id}/approve` | Approve a pending proposal (must be within expiry window) |
+| `POST` | `/proposals/{id}/approve` | Approve a pending proposal (must be within expiry window). Optional body `{"approver": "name"}` (letters, digits, space, `.`, `_`, `-`, up to 40; stored as a claim until Phase 8 authentication, `unspecified` if omitted) |
+| `GET` | `/decisions` | Policy decisions (proposed or denied with reason), recorded when a service's decision changes |
 | `GET` | `/kill-switch` | Current kill-switch state |
 | `POST` | `/kill-switch` | Engage or release the kill switch at runtime |
 | `GET` | `/audit` | Full audit log (last 200 records) |
