@@ -200,11 +200,11 @@ If the gate is met, the model gets its own short plan and a decision record. Tha
   - [x] `RULES_VERSION` and a config hash in all three decision components, exposed in `/health` and on every anomaly, diagnosis and proposal.
   - [x] Analyzer `cause_code` (section 6). The display `cause` is unchanged.
   - [x] Recorder stores both. Goldens and the twin baseline gain only the new fields.
-- [ ] **7.3 Human review** (branch `phase7/7.3-review`)
-  - [ ] `POST /incidents/{id}/review` with validation and review history (section 7).
-  - [ ] `python -m incident_review` terminal helper.
-  - [ ] `GET /incidents/export?reviewed=true` produces the reviewed set in the evaluation format.
-  - [ ] Tests for validation, note redaction and history.
+- [x] **7.3 Human review** (branch `phase7/7.3-review`)
+  - [x] `POST /incidents/{id}/review` with validation and review history (section 7).
+  - [x] `python -m incident_review` terminal helper.
+  - [x] `GET /incidents/export?reviewed=true` produces the reviewed set in the evaluation format.
+  - [x] Tests for validation, note redaction and history.
 - [ ] **7.4 Evaluation harness and baseline** (branch `phase7/7.4-evaluation`)
   - [ ] `[truth]` blocks on all 21 scenarios. Scenario loader validation for them.
   - [ ] The recorder runs inside the twin with its I/O rebound, so every scenario yields incident records.
@@ -227,6 +227,8 @@ If the gate is met, the model gets its own short plan and a decision record. Tha
 ### Slice notes
 
 _Appended as slices complete._
+
+- **7.3:** Recorder gains `POST /incidents/{id}/review` and `GET /incidents/export?reviewed=true`; new stdlib-only package `incident_review/` (`list`, `show`, `review`). 184 tests (18 new). **Rules:** only closed incidents can be reviewed (409 `incident_open` otherwise, 404 unknown); `confirmed_cause_code` must match the section 6 vocabulary or be `unknown` (note the pattern only admits dependency codes for user and payment, so a code like `dependency_degraded:order-service` is rejected); helpful is `yes|partly|no`, action appropriate is `yes|no|not_applicable`; the reviewer uses the same pattern as the controller approver; the optional note is capped at 500 characters and rejected if it has control characters, an email-like string or six or more consecutive digits (422 with a reason, nothing saved). Reviews are append-only (`version`, `reviewed_at`), capped at 20 per incident, each also written to the recorder's own audit table; the latest review is the label. The export carries the latest label as `truth`, the anomalies, snapshots (with cause codes and versions) and actions, and omits the note, so the free text never leaves the store. Labels never reach metrics (tested: no cause code or reviewer in `/metrics`). **Decision recorded:** the vocabulary regex lives in the recorder for now; slice 7.4 should import it rather than copy it. **Not done here, by design:** a web UI (D13), authentication (Phase 8), reviewing open incidents.
 
 - **7.2:** `services/shared/versioning.py` (`config_hash` = first 8 hex digits of a SHA-256 over the sorted JSON of the frozen config; `stamp()`). Each decision component has a hand-bumped constant (`detector-rules.1`, `rca-rules.1`, `controller-rules.1`) and stamps `rules_version` and `config_hash` on every anomaly, every diagnosis and its snapshot, every proposal, and in `/health`, `/anomalies`, `/diagnoses` and `/proposals`. The analyzer adds `cause_code` to every hypothesis, one of the six shapes in section 6, and the controller copies the leading code onto its proposals; the display `cause` text is unchanged, so the controller's text-based action mapping and the README are untouched (tested). The recorder stores `cause_code`, `rules_version` and `config_hash` on anomalies, snapshots and actions (each validated against a fixed shape), keeps `versions` per component as the distinct `rules@hash` pairs seen during the incident, and treats a change of version or hash as a new snapshot. **Golden review:** 19 goldens regenerated; the diff is only added lines (`config_hash`, `rules_version`, `cause_code`), and the twin baseline is unchanged. 166 tests. **Convention:** bump `RULES_VERSION` in the same PR as any change to a component's decision logic (slice 7.5 does this for F12); the config hash catches threshold edits even if the bump is forgotten. The hash covers the dataclass config only, not code.
 
