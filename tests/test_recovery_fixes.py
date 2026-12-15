@@ -66,3 +66,38 @@ async def test_f1_proposal_memory_is_bounded(monkeypatch):
     assert len(controller.proposals) == 5
     assert "live" in controller.proposals  # active proposals are never pruned
     await controller.close()
+
+
+# ------------------------------------------------------------------- F2
+@pytest.mark.asyncio
+async def test_f2_unapproved_pending_proposal_expires_and_unblocks_the_action():
+    from datetime import datetime, timedelta, timezone
+
+    clock_now = {"t": datetime(2026, 12, 1, tzinfo=timezone.utc)}
+
+    class Clock:
+        def now(self):
+            return clock_now["t"]
+
+        async def sleep(self, seconds):
+            clock_now["t"] += timedelta(seconds=seconds)
+
+    controller = rc.Controller(rc.ControllerConfig(dry_run=False, approval_expiry_seconds=120), Clock())
+
+    async def read():
+        return {"analyzer_status": "healthy", "active_diagnoses": [diag()]}
+
+    controller.read_diagnoses = read
+    await controller.evaluate()
+    first = next(iter(controller.proposals.values()))
+    assert first["status"] == "pending"
+    clock_now["t"] += timedelta(seconds=121)
+    await controller.evaluate()  # sweep expires it
+    assert first["status"] == "expired"
+    assert any(r["event"] == "expired" and "without approval" in r["detail"] for r in controller.audit)
+    await controller.evaluate()  # the action is no longer blocked
+    statuses = [p["status"] for p in controller.proposals.values()]
+    assert statuses == ["expired", "pending"]
+    with pytest.raises(ValueError):
+        controller.approve(first["proposal_id"])
+    await controller.close()
