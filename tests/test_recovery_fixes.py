@@ -260,3 +260,53 @@ async def test_f7_verification_distinguishes_failed_from_unknown(readings, expec
     assert proposal["status"] == expected and proposal["result"] == expected
     assert any(r["event"] == expected for r in controller.audit)
     await controller.close()
+
+
+# ------------------------------------------------------------------- F8
+@pytest.mark.asyncio
+async def test_f8_approved_execution_task_is_retained_until_finished_and_cancelled_on_close(monkeypatch):
+    import httpx
+
+    controller = rc.Controller(rc.ControllerConfig(dry_run=False))
+    monkeypatch.setattr(rc, "controller", controller)
+    _pending(controller)
+    release = asyncio.Event()
+
+    async def slow_execute(proposal_id):
+        await release.wait()
+
+    controller.execute = slow_execute
+    transport = httpx.ASGITransport(app=rc.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        assert (await client.post("/proposals/p1/approve")).status_code == 200
+        assert len(controller._tasks) == 1  # held by the controller, not just the loop
+        release.set()
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+    assert controller._tasks == set()
+
+    blocked = asyncio.Event()
+
+    async def never(proposal_id):
+        await blocked.wait()
+
+    task = controller.spawn(never("x"))
+    await asyncio.sleep(0)
+    await controller.close()  # shutdown cancels what is still running
+    assert task.cancelled() and controller._tasks == set()
+
+
+@pytest.mark.asyncio
+async def test_f8_background_failure_is_logged_not_swallowed(caplog):
+    controller = rc.Controller(rc.ControllerConfig())
+
+    async def boom():
+        raise RuntimeError("execution blew up")
+
+    with caplog.at_level("ERROR"):
+        controller.spawn(boom())
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+    assert any("Background task failed" in r.message for r in caplog.records)
+    assert controller._tasks == set()
+    await controller.close()
