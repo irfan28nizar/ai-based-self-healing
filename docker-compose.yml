@@ -52,6 +52,7 @@ services:
       ERROR_MIN_REQUESTS: 3
       LATENCY_P95_THRESHOLD_SECONDS: 1.0
       DEPENDENCY_ERROR_MIN_EVENTS: 2
+      RECENT_WINDOW: 15s
     ports:
       - "8004:8000"
     depends_on:

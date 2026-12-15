@@ -15,7 +15,7 @@ SCENARIOS = load_all()
 
 def test_catalogue_is_complete():
     names = {s.name for s in SCENARIOS}
-    assert len(SCENARIOS) == 20
+    assert len(SCENARIOS) == 21
     for required in (
         "baseline_clean", "payment_injected_503", "payment_injected_500", "payment_target_down",
         "user_injected_503", "slow_dependency", "order_only_fault", "simultaneous_failures",

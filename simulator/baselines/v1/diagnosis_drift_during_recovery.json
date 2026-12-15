@@ -1,23 +1,21 @@
 {
-  "failed_checks": [
-    "never_leading:order-service:order-service local behavior"
-  ],
-  "known_failure": "F11",
+  "failed_checks": [],
+  "known_failure": null,
   "metrics": {
-    "abstentions": 8,
+    "abstentions": 5,
     "anomalies_opened": 3,
     "assessment": "detected",
     "detection_delay_seconds": 20,
     "diagnosis_delay_seconds": 43,
-    "diagnosis_events": 8,
+    "diagnosis_events": 5,
     "false_actions": 0,
-    "insufficient_evidence_share": 0.5,
+    "insufficient_evidence_share": 0.4,
     "missed_detections": 0,
     "proposals_created": 0,
     "time_to_proposal_seconds": null,
-    "time_to_recovery_seconds": 150
+    "time_to_recovery_seconds": 40
   },
-  "outcome": "known_failure",
+  "outcome": "pass",
   "scenario": "diagnosis_drift_during_recovery",
   "simulated": true,
   "timeline": [
@@ -36,16 +34,10 @@
     "t= 127 policy service=order-service allowed=False reason=confidence_medium_not_in_allowlist",
     "t= 127 policy service=payment-service allowed=False reason=confidence_medium_not_in_allowlist",
     "t= 200 fault service=payment mode=clear",
-    "t= 263 diagnosis service=order-service cause=order-service local behavior confidence=low status=diagnosed",
-    "t= 263 diagnosis service=payment-service cause=insufficient evidence confidence=low status=insufficient_evidence",
-    "t= 277 policy service=order-service allowed=False reason=confidence_low_not_in_allowlist",
-    "t= 277 policy service=payment-service allowed=False reason=status_insufficient_evidence",
-    "t= 320 anomaly_resolved id=order-service:elevated_error_rate",
-    "t= 320 anomaly_resolved id=payment-service:elevated_error_rate",
-    "t= 323 diagnosis service=order-service cause=insufficient evidence confidence=low status=insufficient_evidence",
-    "t= 323 diagnosis_cleared service=payment-service",
-    "t= 337 policy service=order-service allowed=False reason=status_insufficient_evidence",
-    "t= 350 anomaly_resolved id=order-service:dependency_failures",
-    "t= 353 diagnosis_cleared service=order-service"
+    "t= 240 anomaly_resolved id=order-service:dependency_failures",
+    "t= 240 anomaly_resolved id=order-service:elevated_error_rate",
+    "t= 240 anomaly_resolved id=payment-service:elevated_error_rate",
+    "t= 243 diagnosis_cleared service=order-service",
+    "t= 243 diagnosis_cleared service=payment-service"
   ]
 }

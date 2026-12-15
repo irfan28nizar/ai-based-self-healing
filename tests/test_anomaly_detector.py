@@ -32,6 +32,14 @@ async def test_evaluate_opens_error_latency_and_dependency_anomalies(monkeypatch
                 vector(2.0, service="payment-service"),
             ],
             [vector(2, service="order-service")],
+            # Recent-window (30s) signals mirror the 2m ones: still happening.
+            [vector(3, service="order-service")],
+            [
+                vector(0.1, service="user-service"),
+                vector(0.1, service="order-service"),
+                vector(2.0, service="payment-service"),
+            ],
+            [vector(2, service="order-service")],
         ]
     )
 

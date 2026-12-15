@@ -59,13 +59,20 @@ def detector_responses(case):
     for job, value in zip(("user-service", "order-service", "payment-service"), case["up"]):
         if value is not None:
             up.append(vec(value, job=job))
+    errors = [vec(v, service=k) for k, v in case["errors"].items()]
+    latency = [vec(v, service=k) for k, v in case["latency"].items()]
+    deps = [vec(case["deps"], service="order-service")] if case["deps"] else []
     return iter(
         [
             up,
-            [vec(v, service=k) for k, v in case["errors"].items()],
+            errors,
             [vec(v, service=k) for k, v in case["totals"].items()],
-            [vec(v, service=k) for k, v in case["latency"].items()],
-            [vec(case["deps"], service="order-service")] if case["deps"] else [],
+            latency,
+            deps,
+            # recent-window (30s) signals mirror the 2m ones: still happening
+            errors,
+            latency,
+            deps,
         ]
     )
 
