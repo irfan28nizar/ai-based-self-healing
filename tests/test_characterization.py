@@ -269,7 +269,7 @@ async def test_controller_lifecycle_is_stable(monkeypatch, ids, outcome):
 
 @pytest.mark.asyncio
 async def test_controller_dry_run_repeats_are_pinned(monkeypatch, ids):
-    """Pins current (buggy, F1) behaviour; slice 6.5 will update this golden."""
+    """Dry-run repeats collapse to one proposal per incident (F1, fixed in slice 6.5)."""
     monkeypatch.setattr(rc_main, "DRY_RUN", True)
     monkeypatch.setattr(rc_main, "ALLOWED_CONFIDENCE", {"high"})
     controller = rc_main.Controller()
