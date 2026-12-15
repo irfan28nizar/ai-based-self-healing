@@ -2,8 +2,6 @@ name = "user_anomaly_wrong_attribution"
 description = "User fails briefly and recovers; its anomalies linger while the window slides. Meanwhile payment goes down. The lingering user-service diagnosis must not be led by a payment cause (F6: every service's diagnosis includes every dependency's hypotheses)."
 duration_seconds = 500
 traffic = { orders_per_second = 2 }
-known_failure = "F6"
-finding = "make_diagnosis builds hypotheses for every dependency regardless of which service the diagnosis is for, so a lingering user-service anomaly gets a payment-service leading cause."
 
 [[faults]]
 at = 40
