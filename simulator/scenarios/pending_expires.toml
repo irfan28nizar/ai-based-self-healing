@@ -2,8 +2,6 @@ name = "pending_expires"
 description = "A proposal is never approved. After its expiry a fresh proposal should be possible (F2: a pending proposal is never expired, so it blocks the action forever)."
 duration_seconds = 700
 traffic = { orders_per_second = 2 }
-known_failure = "F2"
-finding = "The expiry sweep only handles approved proposals, so an unapproved pending proposal stays pending and blocks new proposals for that action indefinitely."
 
 [[faults]]
 at = 60

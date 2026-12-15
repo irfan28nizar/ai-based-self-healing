@@ -1,10 +1,8 @@
 {
-  "failed_checks": [
-    "proposals_created_min"
-  ],
-  "known_failure": "F2",
+  "failed_checks": [],
+  "known_failure": null,
   "metrics": {
-    "abstentions": 2,
+    "abstentions": 5,
     "anomalies_opened": 3,
     "assessment": "detected",
     "detection_delay_seconds": 20,
@@ -13,11 +11,11 @@
     "false_actions": 0,
     "insufficient_evidence_share": 0.0,
     "missed_detections": 0,
-    "proposals_created": 1,
+    "proposals_created": 5,
     "time_to_proposal_seconds": 37,
     "time_to_recovery_seconds": null
   },
-  "outcome": "known_failure",
+  "outcome": "pass",
   "scenario": "pending_expires",
   "simulated": true,
   "timeline": [
@@ -30,6 +28,21 @@
     "t=  97 policy service=payment-service allowed=False reason=duplicate_active_proposal",
     "t=  97 proposal_created status=pending action_id=clear_payment_failure proposal_id=sim-0001",
     "t= 100 anomaly_opened id=order-service:elevated_error_rate severity=warning",
-    "t= 112 policy service=order-service allowed=False reason=duplicate_active_proposal"
+    "t= 112 policy service=order-service allowed=False reason=duplicate_active_proposal",
+    "t= 232 proposal_status status=expired action_id=clear_payment_failure proposal_id=sim-0001",
+    "t= 247 policy service=order-service action_id=clear_payment_failure allowed=True reason=",
+    "t= 247 proposal_created status=pending action_id=clear_payment_failure proposal_id=sim-0004",
+    "t= 262 policy service=order-service allowed=False reason=duplicate_active_proposal",
+    "t= 382 proposal_status status=expired action_id=clear_payment_failure proposal_id=sim-0004",
+    "t= 397 policy service=order-service action_id=clear_payment_failure allowed=True reason=",
+    "t= 397 proposal_created status=pending action_id=clear_payment_failure proposal_id=sim-0007",
+    "t= 412 policy service=order-service allowed=False reason=duplicate_active_proposal",
+    "t= 532 proposal_status status=expired action_id=clear_payment_failure proposal_id=sim-0007",
+    "t= 547 policy service=order-service action_id=clear_payment_failure allowed=True reason=",
+    "t= 547 proposal_created status=pending action_id=clear_payment_failure proposal_id=sim-0010",
+    "t= 562 policy service=order-service allowed=False reason=duplicate_active_proposal",
+    "t= 682 proposal_status status=expired action_id=clear_payment_failure proposal_id=sim-0010",
+    "t= 697 policy service=order-service action_id=clear_payment_failure allowed=True reason=",
+    "t= 697 proposal_created status=pending action_id=clear_payment_failure proposal_id=sim-0013"
   ]
 }

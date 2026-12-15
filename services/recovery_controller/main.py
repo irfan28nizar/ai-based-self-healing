@@ -563,7 +563,8 @@ class Controller:
             raise RuntimeError("Analyzer reports unhealthy status")
 
         self.healthy = True
-        self.last_successful_evaluation = iso(self._now())
+        evaluated_at = self._now()
+        self.last_successful_evaluation = iso(evaluated_at)
 
         for diagnosis in payload.get("active_diagnoses", []):
             allowed, reason, action_id = self._check_policy(diagnosis)
@@ -577,21 +578,26 @@ class Controller:
         self._close_finished_dry_runs(payload.get("active_diagnoses", []))
         self._prune_proposals()
 
-        # Expire stale approved proposals that were never executed in time.
+        # Expire proposals whose approval window has passed: unapproved pending
+        # proposals (so they stop blocking the action, F2) and approved ones that
+        # never started executing.
         for proposal in self.proposals.values():
-            if proposal["status"] == "approved" and proposal.get("expires_at"):
+            if proposal["status"] in ("pending", "approved") and proposal.get("expires_at"):
                 expires = datetime.fromisoformat(
                     proposal["expires_at"].replace("Z", "+00:00")
                 )
-                if self._now() > expires:
+                if evaluated_at > expires:
+                    was_pending = proposal["status"] == "pending"
                     proposal["status"] = "expired"
-                    proposal["completed_at"] = iso(self._now())
+                    proposal["completed_at"] = iso(evaluated_at)
                     self._record_audit(
                         proposal["proposal_id"],
                         "expired",
                         proposal["service"],
                         proposal["action_id"],
-                        "proposal expiry elapsed before execution could start",
+                        "proposal expired without approval"
+                        if was_pending
+                        else "proposal expiry elapsed before execution could start",
                     )
 
     def _leading_action(self, diagnosis: dict[str, Any]) -> str | None:

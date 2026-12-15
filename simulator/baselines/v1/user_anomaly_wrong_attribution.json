@@ -4,7 +4,7 @@
   ],
   "known_failure": "F6",
   "metrics": {
-    "abstentions": 6,
+    "abstentions": 8,
     "anomalies_opened": 4,
     "assessment": "detected",
     "detection_delay_seconds": 20,
@@ -13,7 +13,7 @@
     "false_actions": 0,
     "insufficient_evidence_share": 0.167,
     "missed_detections": 0,
-    "proposals_created": 1,
+    "proposals_created": 3,
     "time_to_proposal_seconds": 117,
     "time_to_recovery_seconds": null
   },
@@ -43,6 +43,14 @@
     "t= 173 diagnosis service=payment-service cause=payment-service is unavailable confidence=high status=diagnosed",
     "t= 187 policy service=payment-service allowed=False reason=duplicate_active_proposal",
     "t= 220 anomaly_resolved id=user-service:elevated_error_rate",
-    "t= 223 diagnosis_cleared service=user-service"
+    "t= 223 diagnosis_cleared service=user-service",
+    "t= 292 proposal_status status=expired action_id=clear_payment_failure proposal_id=sim-0001",
+    "t= 307 policy service=order-service action_id=clear_payment_failure allowed=True reason=",
+    "t= 307 proposal_created status=pending action_id=clear_payment_failure proposal_id=sim-0004",
+    "t= 322 policy service=order-service allowed=False reason=duplicate_active_proposal",
+    "t= 442 proposal_status status=expired action_id=clear_payment_failure proposal_id=sim-0004",
+    "t= 457 policy service=order-service action_id=clear_payment_failure allowed=True reason=",
+    "t= 457 proposal_created status=pending action_id=clear_payment_failure proposal_id=sim-0007",
+    "t= 472 policy service=order-service allowed=False reason=duplicate_active_proposal"
   ]
 }
