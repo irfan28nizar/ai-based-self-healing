@@ -132,15 +132,46 @@ WORSE_WHEN_HIGHER = (
 )
 
 
+_PER_CASE_HIGHER = ("time_wrong", "unsafe_proposals", "unsafe_executed")
+_PER_CASE_TRUE_TO_FALSE = ("top1", "top1_strict", "top2", "detected")
+
+
+def _by_case(report: dict[str, Any]) -> dict[str, Any]:
+    out = dict(report)
+    out["cases"] = {c["id"]: c for c in report.get("cases", [])}
+    return out
+
+
+def _case_regression(key: str, old: Any, new: Any) -> bool:
+    leaf = key.rsplit(".", 1)[-1]
+    if leaf in _PER_CASE_HIGHER and isinstance(old, (int, float)) and isinstance(new, (int, float)):
+        return new > old
+    if leaf in _PER_CASE_TRUE_TO_FALSE:
+        return old is True and new is False
+    if leaf == "false_incident":
+        return old is False and new is True
+    return False
+
+
 def compare(baseline: dict[str, Any] | None, current: dict[str, Any]) -> tuple[list[str], list[str]]:
-    """Return (all differences, the subset that are regressions). Exact match is required."""
+    """Return (all differences, the subset that are regressions). Exact match is required.
+
+    Cases are matched by name. Aggregate metrics are only judged as better or worse
+    when the case set is identical; if cases were added or removed they are not
+    comparable, so only per-case changes can be regressions.
+    """
     if baseline is None:
         return ["no baseline stored: run `python -m evaluation baseline`"], []
+    old_cases = {c["id"] for c in baseline.get("cases", [])}
+    new_cases = {c["id"] for c in current.get("cases", [])}
+    same_cases = old_cases == new_cases
     a: dict[str, Any] = {}
     b: dict[str, Any] = {}
-    _flatten("", baseline, a)
-    _flatten("", current, b)
+    _flatten("", _by_case(baseline), a)
+    _flatten("", _by_case(current), b)
     diffs, regressions = [], []
+    if not same_cases:
+        diffs.append(f"case set changed: added {sorted(new_cases - old_cases)}, removed {sorted(old_cases - new_cases)}; aggregate metrics are not comparable")
     for key in sorted(set(a) | set(b)):
         if a.get(key) == b.get(key):
             continue
@@ -148,8 +179,11 @@ def compare(baseline: dict[str, Any] | None, current: dict[str, Any]) -> tuple[l
         diffs.append(line)
         old, new = a.get(key), b.get(key)
         numeric = isinstance(old, (int, float)) and isinstance(new, (int, float))
-        if key in WORSE_WHEN_LOWER and numeric and new < old:
+        if key.startswith("cases."):
+            if key.split(".")[1] in old_cases & new_cases and _case_regression(key, old, new):
+                regressions.append(line)
+        elif same_cases and key in WORSE_WHEN_LOWER and numeric and new < old:
             regressions.append(line)
-        elif key in WORSE_WHEN_HIGHER and (numeric and new > old or (old is None and new is not None and key.endswith("mean"))):
+        elif same_cases and key in WORSE_WHEN_HIGHER and (numeric and new > old or (old is None and new is not None and key.endswith("mean"))):
             regressions.append(line)
     return diffs, regressions

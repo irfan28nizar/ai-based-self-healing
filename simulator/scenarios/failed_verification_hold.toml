@@ -1,0 +1,35 @@
+name = "failed_verification_hold"
+description = "The clear call succeeds, but the same failure is re-injected two seconds later, so verification fails. After the (shortened) cooldown the diagnosis still implicates the action, and a fresh proposal would be allowed under Phase 5 rules. The controller must hold the action instead and say why (Phase 7 slice 7.6)."
+duration_seconds = 700
+traffic = { orders_per_second = 2 }
+
+[[faults]]
+at = 60
+service = "payment"
+mode = "unavailable"
+
+[[faults]]
+at = 152
+service = "payment"
+mode = "unavailable"
+
+[[approvals]]
+at = 150
+
+[controller]
+dry_run = false
+allowed_confidence = ["high", "medium"]
+cooldown_seconds = 100
+
+[expect]
+action_executed = true
+verification = "failed"
+proposals_created = 1
+denials = ["action_held_after_failed_verification"]
+
+# Ground truth for Phase 7 evaluation: what is actually wrong, derived from the faults above.
+
+[[truth]]
+cause_code = "dependency_degraded:payment-service"
+from = 60
+until = 700

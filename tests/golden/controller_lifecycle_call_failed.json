@@ -58,7 +58,7 @@
       "cause_code": null,
       "completed_at": "2026-12-01T00:00:10Z",
       "confidence": "high",
-      "config_hash": "7365c9fa",
+      "config_hash": "a771d0b3",
       "created_at": "2026-12-01T00:00:02Z",
       "diagnosis_ids": [
         "order-service:dependency_failures"
@@ -67,7 +67,7 @@
       "expires_at": "2026-12-01T00:02:03Z",
       "proposal_id": "id0001",
       "result": "action_http_call_failed",
-      "rules_version": "controller-rules.1",
+      "rules_version": "controller-rules.2",
       "service": "order-service",
       "started_at": "2026-12-01T00:00:08Z",
       "status": "failed",

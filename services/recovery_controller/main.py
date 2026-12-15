@@ -21,7 +21,7 @@ from services.shared.clock import Clock
 from services.shared.observability import metrics_response
 from services.shared.versioning import stamp
 
-RULES_VERSION = "controller-rules.1"
+RULES_VERSION = "controller-rules.2"
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger(__name__)
@@ -45,6 +45,11 @@ EVALUATION_INTERVAL = max(1, int(os.getenv("RC_EVALUATION_INTERVAL_SECONDS", "15
 REQUEST_TIMEOUT = max(1, float(os.getenv("RC_REQUEST_TIMEOUT_SECONDS", "3")))
 APPROVAL_EXPIRY_SECONDS = max(10, int(os.getenv("RC_APPROVAL_EXPIRY_SECONDS", "120")))
 COOLDOWN_SECONDS = max(0, int(os.getenv("RC_COOLDOWN_SECONDS", "300")))
+# Incident-scoped limits (Phase 7, slice 7.6). An incident, for the controller, is a
+# period in which a diagnosis keeps implying the same action; it ends after
+# INCIDENT_QUIET_SECONDS without one.
+MAX_PROPOSALS_PER_INCIDENT = max(1, int(os.getenv("RC_MAX_PROPOSALS_PER_INCIDENT", "3")))
+INCIDENT_QUIET_SECONDS = max(1, int(os.getenv("RC_INCIDENT_QUIET_SECONDS", "120")))
 ALLOWED_CONFIDENCE: set[str] = set(os.getenv("RC_ALLOWED_CONFIDENCE", "high").split(","))
 VERIFY_WINDOW_SECONDS = max(1, int(os.getenv("RC_VERIFY_WINDOW_SECONDS", "60")))
 VERIFY_POLL_SECONDS = max(1, int(os.getenv("RC_VERIFY_POLL_SECONDS", "5")))
@@ -140,6 +145,11 @@ RC_CONTROLLER_HEALTHY = Gauge(
     "rc_controller_healthy",
     "1 if the recovery controller inputs are reachable and the analyzer is healthy.",
 )
+RC_ACTION_HELD = Gauge(
+    "rc_action_held",
+    "1 while an action is held after a failed verification (release it or let the incident end).",
+    ("action_id",),
+)
 RC_KILL_SWITCH_ACTIVE = Gauge(
     "rc_kill_switch_active",
     "1 if the kill switch is currently active.",
@@ -192,6 +202,8 @@ class ControllerConfig:
     allowed_confidence: frozenset = frozenset({"high"})
     verify_window_seconds: int = 60
     verify_poll_seconds: int = 5
+    max_proposals_per_incident: int = 3
+    incident_quiet_seconds: int = 120
 
     @classmethod
     def from_globals(cls) -> "ControllerConfig":
@@ -205,6 +217,8 @@ class ControllerConfig:
             allowed_confidence=frozenset(ALLOWED_CONFIDENCE),
             verify_window_seconds=VERIFY_WINDOW_SECONDS,
             verify_poll_seconds=VERIFY_POLL_SECONDS,
+            max_proposals_per_incident=MAX_PROPOSALS_PER_INCIDENT,
+            incident_quiet_seconds=INCIDENT_QUIET_SECONDS,
         )
 
 
@@ -236,6 +250,10 @@ class Controller:
         # evaluation. Read by the incident recorder; bounded.
         self.decisions: deque[dict[str, Any]] = deque(maxlen=200)
         self._last_decision: dict[str, tuple[str, str]] = {}
+        # action_id -> {"proposals": n, "last_implied": datetime | None, "held_since": iso | None}
+        self._incidents: dict[str, dict[str, Any]] = {}
+        for action in ACTION_REGISTRY:
+            RC_ACTION_HELD.labels(action).set(0)
         # cooldowns maps action_id → datetime of last completed action.
         self.cooldowns: dict[str, datetime] = {}
         # proposal_id -> last time its diagnosis was still implicating the action.
@@ -436,7 +454,84 @@ class Controller:
                 remaining = int(self.cfg.cooldown_seconds - elapsed)
                 return False, f"cooldown_{remaining}s_remaining", None
 
+        # Gates 8 and 9 (Phase 7): incident-scoped limits. They sit after the
+        # cooldown so an ordinary cooldown is reported first.
+        state = self._incidents.get(action_id)
+        if state is not None:
+            if state["held_since"] is not None:
+                return False, "action_held_after_failed_verification", None
+            if state["proposals"] >= self.cfg.max_proposals_per_incident:
+                return False, "incident_proposal_limit_reached", None
+
         return True, "", action_id
+
+    # ------------------------------------------------------------------
+    # Incident-scoped limits (slice 7.6)
+    # ------------------------------------------------------------------
+    def _incident_state(self, action_id: str) -> dict[str, Any]:
+        # No clock read here: `last_implied` is filled in by _track_incidents.
+        state = self._incidents.get(action_id)
+        if state is None:
+            state = {"proposals": 0, "last_implied": None, "held_since": None}
+            self._incidents[action_id] = state
+        return state
+
+    def _track_incidents(self, diagnoses: list[dict[str, Any]], at: datetime) -> None:
+        """Keep each action's incident alive while a diagnosis implies it; end it after a quiet period."""
+        implied = {a for a in (self._leading_action(d) for d in diagnoses) if a}
+        for action_id in implied:
+            self._incident_state(action_id)["last_implied"] = at
+        for action_id in list(self._incidents):
+            state = self._incidents[action_id]
+            if action_id in implied:
+                continue
+            if state["last_implied"] is None:
+                state["last_implied"] = at  # created outside a tracked evaluation; start the quiet period now
+            if (at - state["last_implied"]).total_seconds() >= self.cfg.incident_quiet_seconds:
+                if state["held_since"] is not None:
+                    self._record_audit("-", "hold_cleared_incident_ended", ACTION_REGISTRY[action_id]["target_service"], action_id, "incident ended without a human release")
+                del self._incidents[action_id]
+                RC_ACTION_HELD.labels(action_id).set(0)
+
+    def _set_hold(self, action_id: str, proposal_id: str, service: str) -> None:
+        state = self._incident_state(action_id)
+        state["held_since"] = iso(self._now())
+        RC_ACTION_HELD.labels(action_id).set(1)
+        self._record_audit(
+            proposal_id,
+            "hold_set",
+            service,
+            action_id,
+            "verification failed: further proposals for this action are held until a human releases the hold or the incident ends",
+        )
+
+    def release_hold(self, action_id: str, releaser: str | None = None) -> dict[str, Any]:
+        """Human release of a hold. Raises KeyError if the action is not held.
+
+        The per-incident proposal count is kept, so the cap still applies.
+        """
+        name = clean_approver(releaser)
+        state = self._incidents.get(action_id)
+        if state is None or state["held_since"] is None:
+            raise KeyError(action_id)
+        held_since, state["held_since"] = state["held_since"], None
+        RC_ACTION_HELD.labels(action_id).set(0)
+        self._record_audit("-", "hold_released", ACTION_REGISTRY[action_id]["target_service"], action_id, f"released_by={name} held_since={held_since}")
+        return self.holds()
+
+    def holds(self) -> dict[str, Any]:
+        return {
+            "holds": [
+                {"action_id": a, "held_since": s["held_since"], "proposals_this_incident": s["proposals"]}
+                for a, s in sorted(self._incidents.items())
+                if s["held_since"] is not None
+            ],
+            "limits": {
+                "max_proposals_per_incident": self.cfg.max_proposals_per_incident,
+                "incident_quiet_seconds": self.cfg.incident_quiet_seconds,
+            },
+            "incidents": {a: s["proposals"] for a, s in sorted(self._incidents.items())},
+        }
 
     # ------------------------------------------------------------------
     # Proposal lifecycle
@@ -473,6 +568,7 @@ class Controller:
             "verification_evidence": None,
         }
         self.proposals[proposal_id] = proposal
+        self._incident_state(action_id)["proposals"] += 1
         RC_PROPOSALS_CREATED.labels(service, action_id).inc()
         self._record_audit(
             proposal_id,
@@ -654,6 +750,8 @@ class Controller:
             proposal["action_id"],
             f"postcondition observed={last_value} target={action_def['postcondition_target']}",
         )
+        if result == "failed":
+            self._set_hold(proposal["action_id"], proposal_id, proposal["service"])
         logger.info(
             "Action %s %s: proposal=%s",
             proposal["action_id"],
@@ -691,6 +789,7 @@ class Controller:
                 logger.debug("Proposal denied for %s: %s", service, reason)
 
         self._close_finished_dry_runs(payload.get("active_diagnoses", []))
+        self._track_incidents(payload.get("active_diagnoses", []), evaluated_at)
         self._prune_proposals()
 
         # Expire proposals whose approval window has passed: unapproved pending
@@ -874,6 +973,26 @@ async def set_kill_switch(request: KillSwitchRequest) -> dict[str, Any]:
     """
     controller.set_kill_switch(request.enabled)
     return {"kill_switch": controller.cfg.kill_switch}
+
+
+class ReleaseRequest(BaseModel):
+    releaser: str | None = None
+
+
+@app.get("/holds")
+async def holds() -> dict[str, Any]:
+    return controller.holds()
+
+
+@app.post("/holds/{action_id}/release")
+async def release_hold(action_id: str, request: ReleaseRequest | None = None) -> dict[str, Any]:
+    """Release a hold set by a failed verification. Audited; unauthenticated until Phase 8."""
+    try:
+        return controller.release_hold(action_id, request.releaser if request else None)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="No hold for that action")
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
 
 
 @app.get("/decisions")

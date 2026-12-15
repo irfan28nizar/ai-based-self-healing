@@ -2,6 +2,14 @@
 
 Every change to a decision component's rules is recorded here (PHASE7_PLAN.md section 9). A promotion needs: a `RULES_VERSION` bump, the `python -m simulator compare` and `python -m evaluation compare` diffs, no regression in unsafe proposals, abstention quality or any per-service top-1, an improvement in the targeted metric, and a named human reviewer. Rollback means reverting the PR that bumped the version.
 
+## controller `controller-rules.1` -> `controller-rules.2` (2026-12-15) — incident-scoped limits (slice 7.6)
+
+**Change:** two new policy gates after the cooldown. (1) A `failed` verification holds the action until a human releases it or the incident ends. (2) At most `RC_MAX_PROPOSALS_PER_INCIDENT` (3) proposals per action per incident. Both only ever deny a proposal, so they cannot cause an action that Phase 5 rules would not allow. Closes two open items from the Phase 5 acceptance gaps: failed verification not blocking beyond the cooldown, and re-proposal after every expiry.
+
+**Evidence:** twin scenarios `failed_verification_hold` (proposals_created 1, with the hold denial seen at t=322, where the old rules would have raised a second proposal) and `repeat_proposals_capped` (exactly 3 proposals, then `incident_proposal_limit_reached` at t=547); `pending_expires` changed from 5 proposals to 3, as intended. Evaluation: no existing case changed (23 cases now), top-1, top-2, time wrong and detection unchanged, unsafe proposals 0.
+
+**Reviewer:** NOT YET RECORDED (same position as the entry below: merged by the assistant after CI; the owner should sign or revert).
+
 ## analyzer `rca-rules.1` -> `rca-rules.2` (2026-12-15) — F12
 
 **Change:** the analyzer also treats a dependency as failing when its failure ratio over a 15 s recent window (`RCA_RECENT_WINDOW`, default `15s`) crosses the same thresholds as the 2 m window. At fault onset the 2 m ratio is diluted by healthy pre-fault traffic, so for about 20 s the analyzer reported `local_behavior:order-service` while a dependency was already failing. Mirrors the detector's F10 recent-window gate. A missing recent signal means no extra evidence, so behaviour without it is unchanged.

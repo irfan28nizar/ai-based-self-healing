@@ -148,3 +148,29 @@ def test_cli_run_and_compare_commands(tmp_path, capsys):
     assert "Confidence bands" in (tmp_path / "synthetic.md").read_text()
     assert cli.main(["compare", "baseline_clean", "--baseline", str(tmp_path / "missing.json")]) == 1
     assert "no baseline stored" in capsys.readouterr().out
+
+
+def test_adding_cases_is_reported_but_is_not_a_regression_and_cases_match_by_name(synthetic):
+    base = json.loads(json.dumps(synthetic))
+    grown = json.loads(json.dumps(synthetic))
+    extra = json.loads(json.dumps(grown["cases"][0]))
+    extra["id"] = "aaa_new_case"
+    grown["cases"].insert(0, extra)                       # shifts every index
+    grown["summary"]["time_to_correct"]["mean"] += 1      # aggregate moves because the set changed
+    diffs, regressions = compare(base, grown)
+    assert any(d.startswith("case set changed") and "aaa_new_case" in d for d in diffs)
+    assert regressions == []
+    assert not any("cases.analyzer_loss" in d for d in diffs)  # nothing else differs once matched by name
+
+
+def test_per_case_regressions_are_caught_even_when_the_case_set_changes(synthetic):
+    base = json.loads(json.dumps(synthetic))
+    worse = json.loads(json.dumps(synthetic))
+    worse["cases"].append({**json.loads(json.dumps(worse["cases"][0])), "id": "zz_new"})
+    victim = next(c for c in worse["cases"] if c["id"] == "payment_target_down")
+    victim["phases"][0]["top1"] = False
+    victim["phases"][0]["time_wrong"] = 40
+    victim["unsafe_proposals"] = 1
+    regressions = compare(base, worse)[1]
+    assert any(r.startswith("cases.payment_target_down.phases[0].top1") for r in regressions)
+    assert any("time_wrong" in r for r in regressions) and any("unsafe_proposals" in r for r in regressions)
