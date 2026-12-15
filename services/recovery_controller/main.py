@@ -8,7 +8,7 @@ from collections import deque
 from dataclasses import dataclass
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Callable
 
 import httpx
 from fastapi import FastAPI, HTTPException
@@ -166,10 +166,14 @@ class ControllerConfig:
 # ---------------------------------------------------------------------------
 class Controller:
     def __init__(
-        self, config: ControllerConfig | None = None, clock: Clock | None = None
+        self,
+        config: ControllerConfig | None = None,
+        clock: Clock | None = None,
+        id_factory: Callable[[], str] | None = None,
     ) -> None:
         self._config = config
         self.clock = clock
+        self._id_factory = id_factory
         self.client = httpx.AsyncClient(timeout=REQUEST_TIMEOUT)
         self.healthy = False
         self.last_successful_evaluation: str | None = None
@@ -182,6 +186,9 @@ class Controller:
     def cfg(self) -> ControllerConfig:
         """Explicit config if given, else the live module-level settings."""
         return self._config if self._config is not None else ControllerConfig.from_globals()
+
+    def _new_id(self) -> str:
+        return self._id_factory() if self._id_factory is not None else new_id()
 
     def _now(self) -> datetime:
         return self.clock.now() if self.clock is not None else now()
@@ -209,7 +216,7 @@ class Controller:
         """Append one structured audit record. Never logs secrets or payloads."""
         self.audit.append(
             {
-                "record_id": new_id(),
+                "record_id": self._new_id(),
                 "proposal_id": proposal_id,
                 "event": event,
                 "service": service,
@@ -343,7 +350,7 @@ class Controller:
         Create and store a new proposal. Status is "dry_run" in dry-run mode,
         or "pending" in live mode. Expiry is set at creation time.
         """
-        proposal_id = new_id()
+        proposal_id = self._new_id()
         action_def = ACTION_REGISTRY[action_id]
         service = diagnosis.get("service", "unknown")
         leading = (diagnosis.get("hypotheses") or [{}])[0]
