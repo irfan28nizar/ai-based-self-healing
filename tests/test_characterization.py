@@ -246,8 +246,12 @@ async def test_controller_lifecycle_is_stable(monkeypatch, ids, outcome):
         return outcome != "call_failed"
 
     async def fake_query(expression):
-        # unknown: the postcondition cannot be observed; verification_failed: observed false.
-        return {"succeeded": 1.0, "verification_failed": 0.0}.get(outcome)
+        # unknown: nothing can be observed; verification_failed: the 5xx ratio stays high.
+        if outcome == "unknown":
+            return None
+        if expression.startswith("up{"):
+            return 1.0
+        return {"succeeded": 0.0, "verification_failed": 0.5}[outcome]
 
     monkeypatch.setattr(controller, "read_diagnoses", fake_read)
     monkeypatch.setattr(controller, "call_action", fake_call)

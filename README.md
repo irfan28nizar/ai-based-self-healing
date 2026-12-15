@@ -189,7 +189,7 @@ curl -X POST http://localhost:8006/proposals/{proposal_id}/approve
 curl http://localhost:8006/audit
 ```
 
-After the action is called, the controller polls Prometheus for `up{job="payment-service"} == 1` for up to `RC_VERIFY_WINDOW_SECONDS` (default 60 s). It reports `succeeded`, `failed`, or `unknown`; it never claims success on the HTTP call result alone.
+After the action is called, the controller polls Prometheus for up to `RC_VERIFY_WINDOW_SECONDS` (default 60 s). Recovery requires both that the target's `up` is 1 and that its own 5xx ratio over the last 30 s is 0; no traffic or a missing series is never treated as recovery. It reports `succeeded` (condition held), `failed` (observed not to hold, including a target that is down) or `unknown` (could not be observed); it never claims success on the HTTP call result alone.
 
 ### Endpoints
 

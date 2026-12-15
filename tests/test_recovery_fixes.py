@@ -223,10 +223,10 @@ def test_f6_order_service_still_considers_both_dependencies():
 @pytest.mark.parametrize(
     "readings,expected",
     [
-        ([0.0, 0.0, 0.0], "failed"),  # observed false for the whole window
+        ([0.5, 0.5, 0.5], "failed"),  # 5xx ratio stays high for the whole window
         ([None, None, None], "unknown"),  # never observable
-        ([None, 0.0, None], "failed"),  # observed false at least once, never true
-        ([0.0, 1.0], "succeeded"),
+        ([None, 0.5, None], "failed"),  # observed false at least once, never true
+        ([0.5, 0.0], "succeeded"),
     ],
 )
 async def test_f7_verification_distinguishes_failed_from_unknown(readings, expected):
@@ -248,7 +248,9 @@ async def test_f7_verification_distinguishes_failed_from_unknown(readings, expec
     async def call(*_):
         return True
 
-    async def query(_):
+    async def query(expression):
+        if expression.startswith("up{"):
+            return 1.0
         return next(values, None)
 
     controller.call_action, controller.query_prometheus = call, query
