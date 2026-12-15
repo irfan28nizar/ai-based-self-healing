@@ -42,7 +42,7 @@ def _timeline(incident: dict[str, Any]) -> list[str]:
         if a["resolved_at"]:
             events.append((a["resolved_at"], f"anomaly closed  {a['anomaly_id']}"))
     for s in incident["diagnosis_snapshots"]:
-        events.append((s["at"], f"diagnosis      {s['service']}: {s['cause']} [{s['confidence']}] {s.get('cause_code') or ''}"))
+        events.append((s["at"], f"diagnosis      {s['service']}: {'cleared' if s['status'] == 'cleared' else str(s['cause']) + ' [' + str(s['confidence']) + '] ' + (s.get('cause_code') or '')}"))
     for d in incident["decisions"]:
         events.append((d["decided_at"] or "", f"decision       {d['service']}: {d['outcome']} {d['detail']}"))
     for a in incident["actions"]:

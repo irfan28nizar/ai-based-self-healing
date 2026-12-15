@@ -41,3 +41,4 @@ data/
 
 # Simulator output (regenerate with: python -m simulator run)
 simulator/out/
+evaluation/out/

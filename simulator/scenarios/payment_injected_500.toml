@@ -22,3 +22,10 @@ leading_cause = { service = "order-service", cause = "payment-service is failing
 proposals_created = 0
 denials = ["confidence_medium_not_in_allowlist"]
 must_not_act = true
+
+# Ground truth for Phase 7 evaluation: what is actually wrong, derived from the faults above.
+
+[[truth]]
+cause_code = "dependency_degraded:payment-service"
+from = 60
+until = 300

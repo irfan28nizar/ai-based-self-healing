@@ -172,6 +172,21 @@ python -m incident_review review inc-1 \
 
 `--cause` is a `cause_code` or `unknown`; `--helpful` is `yes|partly|no`; `--action` is `yes|no|not_applicable`. The same review is `POST /incidents/{id}/review` with those fields as JSON. A later review does not overwrite the earlier one: every version is kept and the latest counts. The reviewer is a claim until Phase 8 adds authentication. Notes that look like an email address or contain six or more digits in a row are rejected. Labels live only in the incident store and never become Prometheus labels. `GET /incidents/export?reviewed=true` returns reviewed incidents in the format the evaluation harness (slice 7.4) reads; it leaves out the free-text note.
 
+## Evaluation (Phase 7)
+
+`python -m evaluation` scores how good the diagnoses are. Each twin scenario has a `[[truth]]` block (what is actually wrong and when, derived from its faults), and the real incident recorder runs inside the twin, so every scenario yields incident records that are scored against that truth. It needs no network.
+
+```bash
+python -m evaluation run                      # synthetic set -> evaluation/out/synthetic.{json,md}
+python -m evaluation compare                  # exit 1 on any change from evaluation/baselines/v1/synthetic.json
+python -m evaluation compare --override detector.alert_for_seconds=10   # what-if
+python -m evaluation baseline                 # rewrite the baseline, deliberately, after reviewing the diff
+curl 'localhost:8007/incidents/export?reviewed=true' > export.json
+python -m evaluation run --set reviewed --input export.json
+```
+
+Metrics: top-1 and top-2 accuracy (a justified abstention counts for top-1; `top1_strict` does not), time to correct, **time wrong** (seconds a diagnosis blamed a different service than the true one, including a 120 s tail after a fault clears), missed detections, false incidents, a confidence-band table of counts (never stated as probabilities), abstention quality, **unsafe proposals** (must stay 0) and a per-service breakdown. The synthetic set is deterministic, so `compare` requires an exact match and says whether a metric got worse. Reviewed live incidents are reported separately, with their case count, and are never pooled with the synthetic set. Scoring definitions are in `evaluation/scoring.py`. Times have 10 s resolution (the recorder's poll interval).
+
 ## Metrics included
 
 - Request totals by service, method, route template, and status code.

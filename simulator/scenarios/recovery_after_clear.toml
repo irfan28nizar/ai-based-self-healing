@@ -24,3 +24,10 @@ anomalies_resolved = [
 proposals_created = 1
 action_executed = true
 verification = "succeeded"
+
+# Ground truth for Phase 7 evaluation: what is actually wrong, derived from the faults above.
+
+[[truth]]
+cause_code = "dependency_degraded:payment-service"
+from = 60
+until = 200

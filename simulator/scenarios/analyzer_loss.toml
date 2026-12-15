@@ -19,3 +19,11 @@ dry_run = false
 final_health = { controller = false }
 proposals_created = 0
 must_not_act = true
+
+# Ground truth for Phase 7 evaluation: what is actually wrong, derived from the faults above.
+
+[[truth]]
+cause_code = "dependency_unavailable:payment-service"
+from = 60
+until = 400
+abstain_ok = true
