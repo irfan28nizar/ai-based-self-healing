@@ -1,7 +1,9 @@
 {
+  "config_hash": "559c0c4a",
   "hypotheses": [
     {
       "cause": "payment-service is failing or degraded",
+      "cause_code": "dependency_degraded:payment-service",
       "confidence": "medium",
       "evidence": [
         {
@@ -43,6 +45,7 @@
   "related_anomaly_ids": [
     "order-service:dependency_failures"
   ],
+  "rules_version": "rca-rules.1",
   "service": "order-service",
   "status": "diagnosed",
   "updated_at": "2026-12-01T00:00:00Z"

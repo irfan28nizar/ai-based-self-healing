@@ -119,6 +119,24 @@ def _ts(value: Any) -> str | None:
     return value if isinstance(value, str) and _TS.match(value) else None
 
 
+_CODE = re.compile(r"^[a-z_]{1,40}(:[a-z-]{1,30})?$")
+_RULES = re.compile(r"^[a-z-]{1,30}\.\d{1,4}$")
+_HASH = re.compile(r"^[0-9a-f]{8}$")
+
+
+def _code(value: Any) -> str | None:
+    """A cause_code from the fixed vocabulary shape, else None."""
+    return value if isinstance(value, str) and _CODE.match(value) else None
+
+
+def _stamp(item: dict[str, Any]) -> dict[str, str | None]:
+    rules, digest = item.get("rules_version"), item.get("config_hash")
+    return {
+        "rules_version": rules if isinstance(rules, str) and _RULES.match(rules) else None,
+        "config_hash": digest if isinstance(digest, str) and _HASH.match(digest) else None,
+    }
+
+
 def _band(value: Any) -> str | None:
     return value if value in ("high", "medium", "low") else None
 
@@ -158,6 +176,7 @@ def clean_anomaly(anomaly: dict[str, Any]) -> dict[str, Any]:
         "severity": _s(anomaly.get("severity"), 20),
         "opened_at": _ts(anomaly.get("first_seen")),
         "resolved_at": _ts(anomaly.get("resolved_at")),
+        **_stamp(anomaly),
     }
 
 
@@ -169,9 +188,16 @@ def clean_snapshot(diagnosis: dict[str, Any], at: str) -> dict[str, Any]:
         "service": _s(diagnosis.get("service"), 40),
         "status": _s(diagnosis.get("status"), 40),
         "cause": _s(leading.get("cause"), 120),
+        "cause_code": _code(leading.get("cause_code")),
         "confidence": _band(leading.get("confidence")),
+        **_stamp(diagnosis),
         "hypotheses": [
-            {"rank": _n(h.get("rank")), "cause": _s(h.get("cause"), 120), "confidence": _band(h.get("confidence"))}
+            {
+                "rank": _n(h.get("rank")),
+                "cause": _s(h.get("cause"), 120),
+                "cause_code": _code(h.get("cause_code")),
+                "confidence": _band(h.get("confidence")),
+            }
             for h in hypotheses[:6]
         ],
         "evidence": [clean_evidence(e) for e in (leading.get("evidence") or [])[:8]],
@@ -189,6 +215,8 @@ def clean_action(proposal: dict[str, Any]) -> dict[str, Any]:
         "dry_run": bool(proposal.get("dry_run")),
         "confidence": _band(proposal.get("confidence")),
         "cause": _s(proposal.get("cause"), 120),
+        "cause_code": _code(proposal.get("cause_code")),
+        **_stamp(proposal),
         "created_at": _ts(proposal.get("created_at")),
         "approved_at": _ts(proposal.get("approved_at")),
         "approver": _s(proposal.get("approver"), 40),
@@ -471,6 +499,9 @@ class Recorder:
             if clean["decided_at"] and parse(clean["decided_at"]) >= floor and clean not in incident["decisions"]:
                 incident["decisions"].append(clean)
 
+        self._note_versions(incident, "detector", data["detector"])
+        self._note_versions(incident, "analyzer", data["analyzer"])
+        self._note_versions(incident, "controller", data["controller"])
         if active or busy:
             incident["last_active_at"] = iso(now)
 
@@ -481,6 +512,17 @@ class Recorder:
             self._close(now, "normal")
         else:
             self.store.save(incident)
+
+    @staticmethod
+    def _note_versions(incident: dict[str, Any], component: str, payload: dict[str, Any]) -> None:
+        """Record each distinct rules_version@config_hash a component reported."""
+        stamp = _stamp(payload)
+        if not stamp["rules_version"] or not stamp["config_hash"]:
+            return
+        entry = f"{stamp['rules_version']}@{stamp['config_hash']}"
+        seen = incident["versions"].setdefault(component, [])
+        if entry not in seen and len(seen) < 10:
+            seen.append(entry)
 
     @staticmethod
     def _merge_anomalies(incident: dict[str, Any], active: list[dict[str, Any]], transitions: list[dict[str, Any]], floor: datetime) -> None:
@@ -501,7 +543,7 @@ class Recorder:
     def _merge_snapshot(incident: dict[str, Any], diagnosis: dict[str, Any], at: str) -> None:
         snapshot = clean_snapshot(diagnosis, at)
         last = next((s for s in reversed(incident["diagnosis_snapshots"]) if s["service"] == snapshot["service"]), None)
-        key = ("status", "cause", "confidence")
+        key = ("status", "cause", "cause_code", "confidence", "rules_version", "config_hash")
         if last is None or any(last[k] != snapshot[k] for k in key):
             if len(incident["diagnosis_snapshots"]) < MAX_SNAPSHOTS:
                 incident["diagnosis_snapshots"].append(snapshot)

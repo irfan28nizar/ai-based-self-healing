@@ -1,12 +1,14 @@
 {
   "active": [
     {
+      "config_hash": "3eb35185",
       "explanation": "5xx=1.0, requests=4.0, ratio=25%; threshold=25% with at least 3 requests in 2m; 5xx in last 15s=1.0.",
       "first_seen": "2026-12-01T00:00:00Z",
       "id": "order-service:elevated_error_rate",
       "last_seen": "2026-12-01T00:00:00Z",
       "resolved_at": null,
       "rule": "elevated_error_rate",
+      "rules_version": "detector-rules.1",
       "service": "order-service",
       "severity": "warning",
       "status": "active"

@@ -15,6 +15,9 @@ from fastapi.responses import JSONResponse
 from prometheus_client import Counter, Gauge
 from services.shared.clock import Clock
 from services.shared.observability import metrics_response
+from services.shared.versioning import stamp
+
+RULES_VERSION = "detector-rules.1"
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger(__name__)
@@ -304,6 +307,7 @@ class Detector:
                             "last_seen": iso(timestamp),
                             "resolved_at": None,
                             "explanation": explanation,
+                            **stamp(RULES_VERSION, cfg),
                         }
                         self.states[key] = anomaly
                         self.transitions.append({**anomaly, "transitioned_at": iso(timestamp)})
@@ -366,6 +370,7 @@ async def health() -> JSONResponse:
             "service": "anomaly-detector",
             "status": "healthy" if healthy else "unhealthy",
             "prometheus_url": PROMETHEUS_URL,
+            **stamp(RULES_VERSION, detector.cfg),
         },
     )
 
@@ -374,6 +379,7 @@ async def health() -> JSONResponse:
 async def anomalies() -> dict[str, Any]:
     return {
         "detector_status": "healthy" if detector.healthy else "unhealthy",
+        **stamp(RULES_VERSION, detector.cfg),
         "active": detector.active(),
         "recent_transitions": list(detector.transitions),
     }
