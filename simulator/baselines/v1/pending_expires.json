@@ -2,7 +2,7 @@
   "failed_checks": [],
   "known_failure": null,
   "metrics": {
-    "abstentions": 5,
+    "abstentions": 6,
     "anomalies_opened": 3,
     "assessment": "detected",
     "detection_delay_seconds": 20,
@@ -11,7 +11,7 @@
     "false_actions": 0,
     "insufficient_evidence_share": 0.0,
     "missed_detections": 0,
-    "proposals_created": 5,
+    "proposals_created": 3,
     "time_to_proposal_seconds": 37,
     "time_to_recovery_seconds": null
   },
@@ -38,11 +38,7 @@
     "t= 397 proposal_created status=pending action_id=clear_payment_failure proposal_id=sim-0007",
     "t= 412 policy service=order-service allowed=False reason=duplicate_active_proposal",
     "t= 532 proposal_status status=expired action_id=clear_payment_failure proposal_id=sim-0007",
-    "t= 547 policy service=order-service action_id=clear_payment_failure allowed=True reason=",
-    "t= 547 proposal_created status=pending action_id=clear_payment_failure proposal_id=sim-0010",
-    "t= 562 policy service=order-service allowed=False reason=duplicate_active_proposal",
-    "t= 682 proposal_status status=expired action_id=clear_payment_failure proposal_id=sim-0010",
-    "t= 697 policy service=order-service action_id=clear_payment_failure allowed=True reason=",
-    "t= 697 proposal_created status=pending action_id=clear_payment_failure proposal_id=sim-0013"
+    "t= 547 policy service=order-service allowed=False reason=incident_proposal_limit_reached",
+    "t= 547 policy service=payment-service allowed=False reason=incident_proposal_limit_reached"
   ]
 }

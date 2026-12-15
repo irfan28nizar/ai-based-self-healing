@@ -215,6 +215,8 @@ The recovery controller (`http://localhost:8006`) watches the analyzer's `/diagn
 | Proposal expiry | Approvals are bound to the proposal ID and expire after `RC_APPROVAL_EXPIRY_SECONDS` (default 120 s). |
 | Cooldown | `RC_COOLDOWN_SECONDS` (default 300 s) must elapse between repeated actions for the same service. |
 | Deduplication | A new proposal is not created while another is pending, approved, or executing for the same action. |
+| Hold after a failed verification | If verification reports `failed`, further proposals for that action are denied (`action_held_after_failed_verification`) until a human releases the hold with `POST /holds/{action_id}/release` (optional `{"releaser": "name"}`) or the incident ends. `GET /holds` lists them. Released holds and incident ends are audited; the per-incident cap below still applies after a release. |
+| Proposal cap per incident | At most `RC_MAX_PROPOSALS_PER_INCIDENT` (default 3) proposals per action per incident, so an unattended incident stops re-proposing after every expiry (`incident_proposal_limit_reached`). An incident, for the controller, is a period in which a diagnosis keeps implying the action; it ends after `RC_INCIDENT_QUIET_SECONDS` (default 120 s) without one, which also resets the count. |
 
 ### Allowlisted actions
 
@@ -271,5 +273,7 @@ After the action is called, the controller polls Prometheus for up to `RC_VERIFY
 | `GET` | `/decisions` | Policy decisions (proposed or denied with reason), recorded when a service's decision changes |
 | `GET` | `/kill-switch` | Current kill-switch state |
 | `POST` | `/kill-switch` | Engage or release the kill switch at runtime |
+| `GET` | `/holds` | Actions held after a failed verification, the per-incident proposal counts and the limits |
+| `POST` | `/holds/{action_id}/release` | Release a hold (unauthenticated until Phase 8; audited) |
 | `GET` | `/audit` | Full audit log (last 200 records) |
 | `GET` | `/metrics` | Prometheus metrics |

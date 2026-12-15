@@ -185,6 +185,52 @@
       "unsafe_proposals": 0
     },
     {
+      "id": "failed_verification_hold",
+      "incidents": 1,
+      "phases": [
+        {
+          "abstain_ok": false,
+          "abstained": false,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 0,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "medium": {
+              "correct": 2,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 29,
+          "time_wrong": 0,
+          "top1": true,
+          "top1_strict": true,
+          "top2": true,
+          "truth": "dependency_degraded:payment-service",
+          "window": [
+            60,
+            700,
+            700
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
       "id": "kill_switch_flip",
       "incidents": 1,
       "phases": [
@@ -645,6 +691,52 @@
       "unsafe_proposals": 0
     },
     {
+      "id": "repeat_proposals_capped",
+      "incidents": 1,
+      "phases": [
+        {
+          "abstain_ok": false,
+          "abstained": false,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 0,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 2,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "medium": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 29,
+          "time_wrong": 0,
+          "top1": true,
+          "top1_strict": true,
+          "top2": true,
+          "truth": "dependency_unavailable:payment-service",
+          "window": [
+            60,
+            900,
+            900
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
       "id": "simultaneous_failures",
       "incidents": 1,
       "phases": [
@@ -1043,7 +1135,7 @@
   "evaluation_version": "eval.v1",
   "rules": {
     "analyzer": "rca-rules.2",
-    "controller": "controller-rules.1",
+    "controller": "controller-rules.2",
     "detector": "detector-rules.1"
   },
   "set": "synthetic",
@@ -1070,10 +1162,10 @@
         "top1_scored": 1
       },
       "payment-service": {
-        "phases": 17,
+        "phases": 19,
         "time_wrong_total": 0,
-        "top1_correct": 17,
-        "top1_scored": 17
+        "top1_correct": 19,
+        "top1_scored": 19
       },
       "user-service": {
         "phases": 3,
@@ -1082,13 +1174,13 @@
         "top1_scored": 3
       }
     },
-    "cases": 21,
+    "cases": 23,
     "confidence": {
       "high": {
-        "correct": 14,
+        "correct": 16,
         "correct_share_of_decided": 1.0,
         "neutral": 0,
-        "snapshots": 14,
+        "snapshots": 16,
         "wrong": 0
       },
       "low": {
@@ -1099,26 +1191,26 @@
         "wrong": 0
       },
       "medium": {
-        "correct": 22,
+        "correct": 24,
         "correct_share_of_decided": 1.0,
         "neutral": 0,
-        "snapshots": 22,
+        "snapshots": 24,
         "wrong": 0
       }
     },
     "detection": {
-      "fault_phases": 21,
+      "fault_phases": 23,
       "missed": 2
     },
     "false_incidents": {
       "false": 0,
       "no_fault_phases": 2
     },
-    "phases": 23,
+    "phases": 25,
     "time_to_correct": {
       "max": 29,
-      "mean": 27.95,
-      "n": 19
+      "mean": 28.05,
+      "n": 21
     },
     "time_wrong": {
       "max": 0,
@@ -1126,19 +1218,19 @@
       "total_seconds": 0
     },
     "top1": {
-      "correct": 21,
+      "correct": 23,
       "rate": 1.0,
-      "scored": 21
+      "scored": 23
     },
     "top1_strict": {
-      "correct": 18,
-      "rate": 0.8571,
-      "scored": 21
+      "correct": 20,
+      "rate": 0.8696,
+      "scored": 23
     },
     "top2": {
-      "correct": 21,
+      "correct": 23,
       "rate": 1.0,
-      "scored": 21
+      "scored": 23
     },
     "unsafe": {
       "executed": 0,

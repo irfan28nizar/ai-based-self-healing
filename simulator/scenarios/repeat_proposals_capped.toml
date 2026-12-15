@@ -1,0 +1,26 @@
+name = "repeat_proposals_capped"
+description = "A target stays down and nobody approves. Each proposal expires after 120 s and a new one is raised, but at most three proposals per action are allowed per incident; after that the controller must stop proposing and say why (Phase 7 slice 7.6)."
+duration_seconds = 900
+traffic = { orders_per_second = 2 }
+
+[[faults]]
+at = 60
+service = "payment"
+mode = "target_down"
+
+[controller]
+dry_run = false
+approval_expiry_seconds = 120
+cooldown_seconds = 0
+
+[expect]
+proposals_created = 3
+denials = ["incident_proposal_limit_reached"]
+must_not_act = true
+
+# Ground truth for Phase 7 evaluation: what is actually wrong, derived from the faults above.
+
+[[truth]]
+cause_code = "dependency_unavailable:payment-service"
+from = 60
+until = 900
