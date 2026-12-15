@@ -43,9 +43,12 @@ def test_safety_invariants_hold_across_the_synthetic_set(synthetic):
     assert s["confidence"]["high"]["wrong"] == 0
 
 
-def test_known_onset_error_is_visible_as_time_wrong(synthetic):
+def test_f12_onset_misattribution_is_fixed_in_every_phase(synthetic):
+    """F12 (slice 7.5): no diagnosis blamed a wrong service at fault onset any more."""
+    assert synthetic["rules"]["analyzer"] == "rca-rules.2"
+    assert synthetic["summary"]["time_wrong"]["total_seconds"] == 0
     onset = next(c for c in synthetic["cases"] if c["id"] == "onset_misattribution")
-    assert onset["phases"][0]["time_wrong"] > 0  # F12; slice 7.5 is expected to change this
+    assert onset["phases"][0]["time_wrong"] == 0 and onset["phases"][0]["time_to_correct"] <= 30
 
 
 def test_what_if_override_changes_the_numbers():
@@ -62,7 +65,7 @@ def test_compare_separates_regressions_from_neutral_changes(synthetic):
     better = json.loads(json.dumps(synthetic))
     better["summary"]["time_wrong"]["total_seconds"] -= 10
     neutral = json.loads(json.dumps(synthetic))
-    neutral["rules"]["analyzer"] = "rca-rules.2"
+    neutral["rules"]["analyzer"] = "rca-rules.99"
     assert len(compare(base, worse)[1]) == 2
     assert compare(base, better)[0] and compare(base, better)[1] == []
     assert compare(base, neutral)[0] and compare(base, neutral)[1] == []

@@ -335,7 +335,7 @@ Tick only when verified, not when planned.
 - [x] The report states detection/recovery times, false actions, missed detections, and uncertainty.
 - [x] All simulated output is labelled simulated.
 - [x] Phases 1-5 behaviour is unchanged by slice 6.0 (existing tests green, characterization tests added).
-- [ ] F1-F12 are each fixed or have a recorded, accepted exception (F12 is a recorded exception pending an owner decision).
+- [x] F1-F12 are each fixed or have a recorded, accepted exception (F12 was fixed in Phase 7 slice 7.5).
 
 ## 14. Out of scope
 

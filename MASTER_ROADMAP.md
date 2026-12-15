@@ -2,7 +2,7 @@
 
 **Purpose:** This is the single starting document for anyone continuing the project. It records the current implementation, architecture, repository layout, technology choices, eight-phase roadmap, boundaries, and a copy-ready continuation prompt.
 
-**Status at handoff (updated 2026-12-15):** Phases 1–6 are implemented in the local demo (Phase 6 except the optional live calibration, slice 6.6). The latest recorded test run was `python -m pytest -q` with **227 passed** on Python 3.12 with the pinned versions, and CI runs the same suite on every push and pull request. Phase 7 is in progress per `PHASE7_PLAN.md` (the owner asked for it to be implemented as planned on 2026-12-15, taken as confirming D9–D18): slices 7.0 (live PromQL validated, no query changes needed), 7.1 (incident recorder) 7.2 (version stamps and cause codes), 7.3 (human review) and 7.4 (evaluation harness) are merged. Phase 8 remains a proposed direction. Eleven defects found by the twin or the Phase 5 review were fixed; F12 (analyzer onset lag) and remains open (section 8); the PromQL risk was closed in slice 7.0.
+**Status at handoff (updated 2026-12-15):** Phases 1–6 are implemented in the local demo (Phase 6 except the optional live calibration, slice 6.6). Phase 7 is in progress per `PHASE7_PLAN.md` (the owner asked for it to be implemented as planned on 2026-12-15, which is taken as confirming D9–D18). Merged so far: 7.0 (live PromQL validated, no query changes needed), 7.1 (incident recorder), 7.2 (version stamps and cause codes), 7.3 (human review), 7.4 (evaluation harness) and 7.5 (F12 fix, `rca-rules.2`). The promotion record in `evaluation/PROMOTIONS.md` still needs the owner's sign-off. The latest recorded test run was `python -m pytest -q` with **234 passed** on Python 3.12 with the pinned versions, and CI runs the same suite on every push and pull request. Phase 8 remains a proposed direction. Twelve defects found by the twin or the Phase 5 review have been fixed (F12 in slice 7.5); the PromQL risk was closed in slice 7.0.
 
 ## 1. Project objective
 
@@ -212,7 +212,7 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 
 **Out of scope:** A full replica of Docker, production traffic, or a self-modifying twin.
 
-### Phase 7 — Incident history and evaluated intelligence — IN PROGRESS (7.0-7.4 merged; see `PHASE7_PLAN.md`)
+### Phase 7 — Incident history and evaluated intelligence — IN PROGRESS (7.0-7.5 merged; see `PHASE7_PLAN.md`)
 
 **Goal:** Record incidents durably, let a human confirm or correct the cause, measure diagnosis quality on fixed evaluation sets, and change rules only when the measurements justify it. "Learning" here means evaluated, human-reviewed rule changes, not online self-training.
 
@@ -294,12 +294,12 @@ This is a future sketch, not current code. The simulator must not reach live act
 - Before coding, inspect the actual tree and current tests.
 - Phase 6 is implemented and Phase 7 is planned in `PHASE7_PLAN.md`. Do not start Phase 7 until the owner confirms decisions D9–D18. Its first slice (7.0) is to run the live Compose stack once to validate the PromQL the twin cannot check (the controller's F3 postcondition and the detector's recent-window queries) and optionally the former slice 6.6 calibration. Tick Phase 7 boxes only when a slice is implemented, tested and merged. Keep dry-run/default-off behavior. Do not add Docker socket access or arbitrary command execution, and never let the simulator call live services.
 - Use a Python 3.12 virtual environment (`python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt`); the system Python is 3.9.6. Work on one branch and PR per slice; CI must pass before merging.
-- Run `.venv/bin/python -m pytest -q` after code changes. The last recorded run had 227 passing tests; update this baseline if tests or behavior change. Characterization goldens (`UPDATE_GOLDEN=1`) and the simulator baseline are regenerated only deliberately, with the diff reviewed.
+- Run `.venv/bin/python -m pytest -q` after code changes. The last recorded run had 234 passing tests; update this baseline if tests or behavior change. Characterization goldens (`UPDATE_GOLDEN=1`) and the simulator baseline are regenerated only deliberately, with the diff reviewed.
 - Mark planned decisions, assumptions, and risks clearly. Update this roadmap and README when a phase is completed.
 
 ## 8. Known defects and open work
 
-F1–F11 were fixed in Phase 6 (each driven by a failing twin scenario; see the slice notes in `PHASE6_PLAN.md`). Statuses below.
+F1–F11 were fixed in Phase 6 (each driven by a failing twin scenario; see the slice notes in `PHASE6_PLAN.md`) and F12 in Phase 7 slice 7.5. Statuses below.
 
 | ID | Defect | Location |
 | --- | --- | --- |
@@ -314,7 +314,7 @@ F1–F11 were fixed in Phase 6 (each driven by a failing twin scenario; see the 
 | F9 | Order-service 502 detail echoes the dependency URL, which contains the user ID. **Fixed in slice 6.-1.** | `order/main.py` |
 | F10 | A 10 s failure burst kept a dependency anomaly open for about 140 s because rules used only a 2 m window, defeating the 20 s debounce. **Fixed in slice 6.5** with a 15 s recent-window gate. | detector rules |
 | F11 | After a fault clears, anomalies lingered and the analyzer drifted to `order-service local behavior`. **Fixed in slice 6.5** (recovery now about 60 s instead of 150 s). | detector rules |
-| F12 | For about 20 s at onset the analyzer reports `order-service local behavior` (low) while payment is already failing, because its 2 m failure ratio is diluted by healthy pre-fault traffic. Open; recorded in the twin as the known-failure scenario `onset_misattribution`. | `make_diagnosis` |
+| F12 | For about 20 s at onset the analyzer reported `order-service local behavior` (low) while a dependency was already failing, because its 2 m failure ratio is diluted by healthy pre-fault traffic (it affected user-service faults too). **Fixed in Phase 7 slice 7.5** (`rca-rules.2`, 15 s recent window): time wrong 180 s -> 0 on the synthetic set; owner sign-off pending in `evaluation/PROMOTIONS.md`. | `make_diagnosis` |
 
 Other open work (most is scheduled in `PHASE7_PLAN.md`: live PromQL in 7.0, approver in 7.1, verification hold and re-proposal cap in 7.6, `rc_*` panels in 7.7, F12 in 7.5): the live PromQL was validated in slice 7.0; a failed verification does not block further action beyond the cooldown; the approver is captured only as an unauthenticated claim (slice 7.1); the action registry has no preconditions, timeout or attempt limit; `POST /kill-switch` is unauthenticated (Phase 8); an unattended incident re-proposes after every expiry; no tests for the user and payment services; no Grafana panels for `rc_*` metrics.
 
