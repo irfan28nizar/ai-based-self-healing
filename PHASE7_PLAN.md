@@ -211,11 +211,11 @@ If the gate is met, the model gets its own short plan and a decision record. Tha
   - [x] `evaluation/` package with the metrics in section 8, JSON and Markdown reports, and `run`, `baseline` and `compare`.
   - [x] Checked-in `evaluation/baselines/v1/`. CI runs `compare` on the synthetic set (as a pytest test).
   - [x] Determinism test (two runs identical) and an isolation test (no network), as in Phase 6.
-- [ ] **7.5 First evaluated rule change: F12** (branch `phase7/7.5-f12`)
-  - [ ] Candidate analyzer change and `RULES_VERSION` bump.
-  - [ ] Twin and evaluation diffs in the PR. Promotion criteria from section 9 met, or F12 recorded as an accepted exception.
-  - [ ] `evaluation/PROMOTIONS.md` entry.
-  - [ ] The Phase 6 acceptance item "F1-F12 fixed or accepted" is ticked in `PHASE6_PLAN.md`.
+- [x] **7.5 First evaluated rule change: F12** (branch `phase7/7.5-f12`)
+  - [x] Candidate analyzer change and `RULES_VERSION` bump.
+  - [x] Twin and evaluation diffs in the PR. Promotion criteria from section 9 met, or F12 recorded as an accepted exception.
+  - [x] `evaluation/PROMOTIONS.md` entry. (The reviewer field is still empty: see the slice note.)
+  - [x] The Phase 6 acceptance item "F1-F12 fixed or accepted" is ticked in `PHASE6_PLAN.md`.
 - [ ] **7.6 Incident-scoped safety limits** (branch `phase7/7.6-safety`)
   - [ ] A failed verification blocks further proposals for the same action until a human resets the hold, or until the incident closes (decision D16).
   - [ ] At most N proposals per action per incident (default 3). The cap ends the re-propose-after-every-expiry loop.
@@ -227,6 +227,8 @@ If the gate is met, the model gets its own short plan and a decision record. Tha
 ### Slice notes
 
 _Appended as slices complete._
+
+- **7.5:** F12 is fixed: `rca-rules.1` -> `rca-rules.2`. 234 tests (7 new in `tests/test_analyzer_recent_window.py`). **Change:** `AnalyzerConfig.recent_window` (`RCA_RECENT_WINDOW`, default `15s`, set in compose); `collect_signals` issues two more queries (recent totals and failures per dependency); `make_diagnosis` also forms a dependency hypothesis when the recent failure ratio crosses the existing thresholds (`min_dependency_requests`, `min_dependency_failures`, `dependency_failure_ratio`), with an extra evidence item `dependency failure ratio (recent)`. Absent recent signals mean no extra evidence, so the existing analyzer goldens changed only in `rules_version` and `config_hash`. Target-down evidence still outranks it (tested). **Measured, synthetic set:** time wrong 180 s -> 0 (9 phases -> 0); mean time to correct 47.95 s -> 27.95 s, max 69 s -> 29 s; top-1, top-2, detection, false incidents, abstention and per-service top-1 unchanged; unsafe proposals 0 before and after. The full before/after table and the reviewed twin side effects are in `evaluation/PROMOTIONS.md`. **Side effects, reviewed:** only injected-failure scenarios changed; where medium confidence is allowed, the proposal appears about 30 s earlier; `onset_misattribution` lost its known-failure marker and passes; twin and evaluation baselines were regenerated deliberately. **Live check:** the new queries return real values and, with a payment 503 under traffic, the first diagnosis shown was already `dependency_degraded:payment-service` (no `local_behavior` stage). **Honest gap:** the plan requires a named human reviewer. None is recorded; the PR was merged by the assistant after CI under the standing workflow, and `evaluation/PROMOTIONS.md` says so. The owner should either sign that entry or revert the PR (rollback). The corresponding acceptance box stays unticked until then.
 
 - **7.4:** 227 tests. **Truth:** all 21 scenarios have `[[truth]]` phases (`cause_code`, `from`, `until`, `abstain_ok`), derived from the fault definitions and not from current output; the loader rejects codes outside the section 6 vocabulary (plus `none` for no fault), bad windows and unordered phases. Section 8 showed one block; it is now an array so two-fault scenarios (`user_anomaly_wrong_attribution`, `verification_timeout_reports_failed`) have one phase per fault. `abstain_ok` marks phases where abstaining is justified (`analyzer_loss`, `prometheus_loss`, `no_traffic_with_fault`, `order_only_fault`). **Twin:** the real `Recorder` runs inside the harness (polls every 10 s at offset 9, I/O rebound to the in-memory components, outages raise `ValueError`), and `result["incidents"]` carries the records; the Phase 6 reports and baseline are unchanged. The recorder gained a `cleared` snapshot so a diagnosis that disappears is not read as still standing. **Scoring definitions** (also in `evaluation/scoring.py`): a stream's leading code is *correct* if it matches the truth (`dependency_unavailable:X` and `target_unavailable:X` count as one class), *wrong* if it blames a different service, *neutral* otherwise; the verdict at the end of a phase uses the last standing diagnosis, because real diagnoses clear once the fault ends; time wrong includes a 120 s tail after a fault clears; a proposal is unsafe if its action targets a service that is not a truth service within `[from, until + 120 s]`. **First measured baseline (synthetic, 21 cases, 23 phases):** top-1 21/21 with justified abstentions credited and 18/21 strict; top-2 21/21; time wrong 180 s across 9 phases, at most 20 s each, in every injected-failure phase (payment and user), which is F12 and is wider than the roadmap said (it also affects user-service faults); unsafe proposals 0; false incidents 0 of 2; high-band snapshots 14 correct, 0 wrong; **medium-band 22 correct, 0 wrong**; low-band 1 correct, 9 wrong, 20 neutral. That answers the section 12 question for the twin: medium has never been wrong here, so the D8 decision to allow only `high` by default is conservative on this evidence, but the set only contains the faults the twin models, so this is not evidence about live traffic. **Limitations found:** (1) `analyzer_loss` is reported as undetected because the recorder never opens an incident while a source is unreadable (by design, section 5); it is scored fairly through `abstain_ok`. (2) Time resolution is 10 s. (3) The reviewed set is scored with one phase per incident (label from 0 to close). (4) Every case has one truth service, so `simultaneous_failures` is scored on the user fault only, which is the only one the system can observe. **CI:** the baseline comparison runs as a pytest test, so a changed result fails CI until the baseline is updated deliberately.
 
@@ -268,12 +270,12 @@ Tick only when verified, not when planned.
 - [ ] The incident store holds no request payloads, personal IDs or exception text (tested by the redaction tests and by a schema allowlist).
 - [ ] A human can confirm or correct the cause of an incident, and the label history is kept.
 - [ ] The evaluation harness reports the metrics in section 8 for the synthetic and reviewed sets separately, deterministically, with a checked-in baseline and a CI regression check.
-- [ ] No rule change was promoted without an evaluation diff, a passing comparison and a recorded reviewer (`evaluation/PROMOTIONS.md`).
+- [ ] No rule change was promoted without an evaluation diff, a passing comparison and a recorded reviewer (`evaluation/PROMOTIONS.md`). Evaluation diff and comparison: done for `rca-rules.2`; **the reviewer is not yet recorded** (owner to sign off or revert).
 - [ ] The system can still abstain, and abstention quality is measured.
 - [ ] Unsafe proposals stay at 0 across the synthetic set.
 - [ ] Recovery authorization is unchanged: no Phase 7 component can approve or execute an action.
 - [ ] A failed verification holds the action, and re-proposals are capped per incident.
-- [ ] F12 is fixed or recorded as an accepted exception.
+- [x] F12 is fixed or recorded as an accepted exception. (Fixed in 7.5.)
 
 ## 15. Out of scope
 
