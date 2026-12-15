@@ -27,6 +27,7 @@ import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from prometheus_client import Counter, Gauge
+from pydantic import BaseModel
 
 from services.shared.clock import Clock, SystemClock
 from services.shared.observability import metrics_response
@@ -46,6 +47,8 @@ SOURCES = ("detector", "analyzer", "controller")
 OPEN_PROPOSAL_STATUSES = ("pending", "approved", "executing")
 EXECUTED_STATUSES = ("succeeded", "failed", "unknown")
 MAX_GAPS = 50
+MAX_REVIEWS = 20
+NOTE_LIMIT = 500
 MAX_SNAPSHOTS = 200
 JOIN_TOLERANCE_SECONDS = 60
 
@@ -93,6 +96,7 @@ REC_OPEN = Gauge("rec_incident_open", "1 while an incident is open.")
 REC_SOURCE_UP = Gauge("rec_source_up", "1 when a source was readable on the last poll.", ("source",))
 REC_INCIDENTS = Counter("rec_incidents_closed_total", "Incidents closed, by outcome.", ("outcome",))
 REC_POLLS = Counter("rec_polls_total", "Recorder polls, by result.", ("result",))
+REC_REVIEWS = Counter("rec_reviews_total", "Incident reviews submitted.")
 REC_SWEPT = Counter("rec_incidents_swept_total", "Incidents deleted by the retention sweep.")
 
 
@@ -242,6 +246,93 @@ def clean_decision(decision: dict[str, Any]) -> dict[str, Any]:
         "detail": _s(decision.get("detail"), 80),
         "decided_at": _ts(decision.get("decided_at")),
     }
+
+
+# ---------------------------------------------------------------------------
+# Human review (slice 7.3). Labels live only in the incident store.
+# ---------------------------------------------------------------------------
+CAUSE_CODE_PATTERN = re.compile(
+    r"^(dependency_unavailable:(user|payment)-service"
+    r"|dependency_degraded:(user|payment)-service"
+    r"|target_unavailable:(user|order|payment)-service"
+    r"|local_behavior:order-service"
+    r"|multiple_targets_unavailable"
+    r"|insufficient_evidence"
+    r"|unknown)$"
+)
+HELPFUL_VALUES = ("yes", "partly", "no")
+APPROPRIATE_VALUES = ("yes", "no", "not_applicable")
+REVIEWER_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$")
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+_LONG_DIGITS = re.compile(r"\d{6,}")
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+
+
+class ReviewRequest(BaseModel):
+    confirmed_cause_code: str
+    diagnosis_helpful: str
+    action_appropriate: str
+    reviewer: str
+    note: str | None = None
+
+
+def validate_review(request: ReviewRequest) -> dict[str, Any]:
+    """Return a clean review dict or raise ValueError(reason)."""
+    if not CAUSE_CODE_PATTERN.match(request.confirmed_cause_code):
+        raise ValueError("invalid_cause_code")
+    if request.diagnosis_helpful not in HELPFUL_VALUES:
+        raise ValueError("invalid_diagnosis_helpful")
+    if request.action_appropriate not in APPROPRIATE_VALUES:
+        raise ValueError("invalid_action_appropriate")
+    if not REVIEWER_PATTERN.match(request.reviewer.strip()):
+        raise ValueError("invalid_reviewer")
+    note = request.note.strip() if request.note else None
+    if note:
+        if len(note) > NOTE_LIMIT:
+            raise ValueError("note_too_long")
+        if _CONTROL.search(note):
+            raise ValueError("note_has_control_characters")
+        if _EMAIL.search(note) or _LONG_DIGITS.search(note):
+            raise ValueError("note_looks_like_personal_data")
+    return {
+        "confirmed_cause_code": request.confirmed_cause_code,
+        "diagnosis_helpful": request.diagnosis_helpful,
+        "action_appropriate": request.action_appropriate,
+        "reviewer": request.reviewer.strip(),
+        "note": note or None,
+    }
+
+
+def export_reviewed(incidents: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Evaluation-format cases from reviewed incidents. The free-text note is left out."""
+    cases = []
+    for incident in incidents:
+        if not incident.get("reviews"):
+            continue
+        latest = incident["reviews"][-1]
+        cases.append(
+            {
+                "source": "reviewed_live",
+                "incident_id": incident["id"],
+                "schema_version": incident["schema_version"],
+                "opened_at": incident["opened_at"],
+                "closed_at": incident["closed_at"],
+                "outcome": incident["outcome"],
+                "versions": incident["versions"],
+                "truth": {
+                    "cause_code": latest["confirmed_cause_code"],
+                    "diagnosis_helpful": latest["diagnosis_helpful"],
+                    "action_appropriate": latest["action_appropriate"],
+                    "reviewer": latest["reviewer"],
+                    "reviewed_at": latest["reviewed_at"],
+                    "review_version": latest["version"],
+                },
+                "anomalies": incident["anomalies"],
+                "diagnosis_snapshots": incident["diagnosis_snapshots"],
+                "actions": incident["actions"],
+            }
+        )
+    return cases
 
 
 def compute_outcome(record: dict[str, Any], reason: str) -> str:
@@ -571,6 +662,24 @@ class Recorder:
         if swept:
             REC_SWEPT.inc(swept)
 
+    def add_review(self, incident_id: str, request: ReviewRequest) -> dict[str, Any]:
+        """Append a review (replacing earlier ones as the latest, keeping history)."""
+        incident = self.store.get(incident_id)
+        if incident is None:
+            raise KeyError(incident_id)
+        if incident["state"] != "closed":
+            raise ValueError("incident_open")
+        clean = validate_review(request)
+        reviews = incident.setdefault("reviews", [])
+        if len(reviews) >= MAX_REVIEWS:
+            raise ValueError("review_limit_reached")
+        review = {"version": len(reviews) + 1, "reviewed_at": iso(self._now()), **clean}
+        reviews.append(review)
+        self.store.save(incident)
+        self.store.audit(review["reviewed_at"], "review", f"incident={incident_id} version={review['version']}")
+        REC_REVIEWS.inc()
+        return incident
+
     def snapshot(self) -> dict[str, Any]:
         return {
             "recorder_status": "healthy" if self.healthy else "degraded",
@@ -632,6 +741,27 @@ async def list_incidents(state: str | None = None, limit: int = 50) -> dict[str,
     if state not in (None, "open", "closed"):
         raise HTTPException(status_code=422, detail="state must be open or closed")
     return {"incidents": get_recorder().store.list(state, limit)}
+
+
+@app.get("/incidents/export")
+async def export_incidents(reviewed: bool = True) -> dict[str, Any]:
+    """Reviewed incidents in the evaluation format (slice 7.4 consumes this)."""
+    if not reviewed:
+        raise HTTPException(status_code=422, detail="only reviewed=true is supported")
+    store = get_recorder().store
+    return {"cases": export_reviewed(store.list("closed", 500))}
+
+
+@app.post("/incidents/{incident_id}/review")
+async def review_incident(incident_id: str, request: ReviewRequest) -> dict[str, Any]:
+    """Confirm or correct an incident's cause. Reviewer names are claims until Phase 8."""
+    try:
+        incident = get_recorder().add_review(incident_id, request)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    except ValueError as error:
+        raise HTTPException(status_code=409 if str(error) in ("incident_open", "review_limit_reached") else 422, detail=str(error))
+    return incident
 
 
 @app.get("/incidents/{incident_id}")
