@@ -1,0 +1,39 @@
+{
+  "hypotheses": [
+    {
+      "cause": "payment-service is unavailable",
+      "confidence": "high",
+      "evidence": [
+        {
+          "dependency": "payment-service",
+          "observed": 0,
+          "observed_at": "2026-12-01T00:00:00Z",
+          "promql": "up{job=\"payment-service\"}",
+          "signal": "dependency target availability",
+          "threshold": 1,
+          "unit": null,
+          "window": "2m"
+        },
+        {
+          "dependency": "payment-service",
+          "observed": 10,
+          "observed_at": "2026-12-01T00:00:00Z",
+          "promql": "sum(increase(dependency_requests_total{caller=\"order-service\",dependency=\"payment-service\",outcome=~\"http_error|timeout|connection_error\"}[2m]))",
+          "signal": "failed dependency calls",
+          "threshold": ">=2",
+          "unit": "calls",
+          "window": "2m"
+        }
+      ],
+      "explanation": "Order calls to payment-service are failing while Prometheus reports its target down.",
+      "rank": 1
+    }
+  ],
+  "missing_evidence": [],
+  "related_anomaly_ids": [
+    "order-service:dependency_failures"
+  ],
+  "service": "order-service",
+  "status": "diagnosed",
+  "updated_at": "2026-12-01T00:00:00Z"
+}

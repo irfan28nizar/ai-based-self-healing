@@ -1,0 +1,47 @@
+{
+  "allowed_payment": [
+    true,
+    "",
+    "clear_payment_failure"
+  ],
+  "allowed_user": [
+    true,
+    "",
+    "clear_user_failure"
+  ],
+  "cooldown": [
+    false,
+    "cooldown_200s_remaining",
+    null
+  ],
+  "insufficient": [
+    false,
+    "status_insufficient_evidence",
+    null
+  ],
+  "kill_switch": [
+    false,
+    "kill_switch_active",
+    null
+  ],
+  "medium_denied": [
+    false,
+    "confidence_medium_not_in_allowlist",
+    null
+  ],
+  "no_hypotheses": [
+    false,
+    "no_hypotheses",
+    null
+  ],
+  "unhealthy_inputs": [
+    false,
+    "controller_inputs_unhealthy",
+    null
+  ],
+  "unmapped_cause": [
+    false,
+    "no_action_mapped_to_cause",
+    null
+  ]
+}

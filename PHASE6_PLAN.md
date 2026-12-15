@@ -242,13 +242,13 @@ and a short note is appended under "Slice notes" below. Tick boxes only then.
   - [x] Commit `PHASE6_PLAN.md` and the updated `MASTER_ROADMAP.md` (done as the first commit before this branch).
   - [x] F9 fix: remove the dependency URL from the order-service 502 detail, with a unit test.
   - [x] Baseline: 20 existing tests green locally (3.12) and in CI.
-- [ ] **6.0 Seams** (branch `phase6/6.0-seams`)
-  - [ ] Characterization tests for current detector, analyzer and controller behaviour, written before any refactor.
-  - [ ] Injectable `Clock` (`now()`, `async sleep(s)`); production uses the real clock.
-  - [ ] Detector split into `collect_signals()` and pure `compute_checks(signals, config)`.
-  - [ ] Analyzer `make_diagnosis` takes the clock for `observed_at`.
-  - [ ] Frozen `DetectorConfig`, `AnalyzerConfig`, `ControllerConfig` loaded from the environment by default.
-  - [ ] All 20 existing tests pass unchanged.
+- [x] **6.0 Seams** (branch `phase6/6.0-seams`)
+  - [x] Characterization tests for current detector, analyzer and controller behaviour, written before any refactor.
+  - [x] Injectable `Clock` (`now()`, `async sleep(s)`); production uses the real clock.
+  - [x] Detector split into `collect_signals()` and pure `compute_checks(signals, config)`.
+  - [x] Analyzer `make_diagnosis` takes the clock for `observed_at`.
+  - [x] Frozen `DetectorConfig`, `AnalyzerConfig`, `ControllerConfig` loaded from the environment by default.
+  - [x] All 20 existing tests pass unchanged.
 - [ ] **6.1 World model and metric store** (branch `phase6/6.1-world`)
   - [ ] Versioned topology loader (`simulator/topologies/self_healing_demo.v1.toml`).
   - [ ] 1-second tick engine with sequential `order -> user -> payment` calls.
@@ -288,6 +288,8 @@ and a short note is appended under "Slice notes" below. Tick boxes only then.
 ### Slice notes
 
 _Appended as slices complete._
+
+- **6.0:** Characterization goldens (18 cases in `tests/golden/`) were committed before the refactor and pass unchanged after it, as do all 21 earlier tests. Added `services/shared/clock.py` (`Clock`, `SystemClock`), `DetectorConfig`/`AnalyzerConfig`/`ControllerConfig` with a `from_globals()` loader, detector `collect_signals()` + pure `compute_checks()`, and optional `config`/`clock` constructor arguments on all three components. With no arguments each component still reads the module-level environment settings at call time, so existing tests and production behaviour are unchanged. Config dataclass defaults equal the docker-compose values, so the simulator gets deterministic settings without reading the environment. Caveat: the Prometheus gauges and counters are process-global, so simulator runs share them (they are never exported). Caveat: the controller still calls module `KILL_SWITCH`/`DRY_RUN` via `from_globals()`; making the switch runtime-changeable is F5 in slice 6.5.
 
 - **6.-1:** Python 3.12 venv on pinned versions; 20 existing tests green, plus one new F9 test (21 total). F9 fixed: the order-service 502 detail now reads `User service unavailable` / `Payment service unavailable` instead of echoing the dependency URL.
 

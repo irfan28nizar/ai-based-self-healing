@@ -1,0 +1,33 @@
+{
+  "active": [
+    {
+      "explanation": "dependency failures=2.0; threshold=2 in 2m.",
+      "first_seen": "2026-12-01T00:00:00Z",
+      "id": "order-service:dependency_failures",
+      "last_seen": "2026-12-01T00:00:00Z",
+      "resolved_at": null,
+      "rule": "dependency_failures",
+      "service": "order-service",
+      "severity": "warning",
+      "status": "active"
+    },
+    {
+      "explanation": "p95=1.000s; threshold=1.000s over 2m.",
+      "first_seen": "2026-12-01T00:00:00Z",
+      "id": "payment-service:elevated_latency",
+      "last_seen": "2026-12-01T00:00:00Z",
+      "resolved_at": null,
+      "rule": "elevated_latency",
+      "service": "payment-service",
+      "severity": "warning",
+      "status": "active"
+    }
+  ],
+  "queries": [
+    "up{job=~\"user-service|order-service|payment-service\"}",
+    "sum by (service) (increase(http_requests_total{service=~\"user-service|order-service|payment-service\",status_code=~\"5..\"}[2m]))",
+    "sum by (service) (increase(http_requests_total{service=~\"user-service|order-service|payment-service\"}[2m]))",
+    "histogram_quantile(0.95, sum by (le, service) (rate(http_request_duration_seconds_bucket{service=~\"user-service|order-service|payment-service\"}[2m])))",
+    "sum by (service) (increase(business_events_total{service=\"order-service\",event=\"order_creation\",outcome=~\"dependency_error|dependency_unavailable\"}[2m]))"
+  ]
+}

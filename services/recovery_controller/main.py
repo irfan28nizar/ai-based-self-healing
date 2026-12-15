@@ -5,6 +5,7 @@ import logging
 import os
 import uuid
 from collections import deque
+from dataclasses import dataclass
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -14,6 +15,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from prometheus_client import Counter, Gauge
 
+from services.shared.clock import Clock
 from services.shared.observability import metrics_response
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -131,11 +133,43 @@ def new_id() -> str:
     return uuid.uuid4().hex[:16]
 
 
+@dataclass(frozen=True)
+class ControllerConfig:
+    """Controller policy settings. Defaults match docker-compose.yml."""
+
+    dry_run: bool = True
+    kill_switch: bool = False
+    evaluation_interval: int = 15
+    approval_expiry_seconds: int = 120
+    cooldown_seconds: int = 300
+    allowed_confidence: frozenset = frozenset({"high"})
+    verify_window_seconds: int = 60
+    verify_poll_seconds: int = 5
+
+    @classmethod
+    def from_globals(cls) -> "ControllerConfig":
+        """Current module-level (environment-derived) settings."""
+        return cls(
+            dry_run=DRY_RUN,
+            kill_switch=KILL_SWITCH,
+            evaluation_interval=EVALUATION_INTERVAL,
+            approval_expiry_seconds=APPROVAL_EXPIRY_SECONDS,
+            cooldown_seconds=COOLDOWN_SECONDS,
+            allowed_confidence=frozenset(ALLOWED_CONFIDENCE),
+            verify_window_seconds=VERIFY_WINDOW_SECONDS,
+            verify_poll_seconds=VERIFY_POLL_SECONDS,
+        )
+
+
 # ---------------------------------------------------------------------------
 # Controller
 # ---------------------------------------------------------------------------
 class Controller:
-    def __init__(self) -> None:
+    def __init__(
+        self, config: ControllerConfig | None = None, clock: Clock | None = None
+    ) -> None:
+        self._config = config
+        self.clock = clock
         self.client = httpx.AsyncClient(timeout=REQUEST_TIMEOUT)
         self.healthy = False
         self.last_successful_evaluation: str | None = None
@@ -143,6 +177,20 @@ class Controller:
         self.audit: deque[dict[str, Any]] = deque(maxlen=200)
         # cooldowns maps action_id → datetime of last completed action.
         self.cooldowns: dict[str, datetime] = {}
+
+    @property
+    def cfg(self) -> ControllerConfig:
+        """Explicit config if given, else the live module-level settings."""
+        return self._config if self._config is not None else ControllerConfig.from_globals()
+
+    def _now(self) -> datetime:
+        return self.clock.now() if self.clock is not None else now()
+
+    async def _sleep(self, seconds: float) -> None:
+        if self.clock is not None:
+            await self.clock.sleep(seconds)
+        else:
+            await asyncio.sleep(seconds)
 
     async def close(self) -> None:
         await self.client.aclose()
@@ -166,7 +214,7 @@ class Controller:
                 "event": event,
                 "service": service,
                 "action_id": action_id,
-                "timestamp": iso(now()),
+                "timestamp": iso(self._now()),
                 "detail": detail,
             }
         )
@@ -241,7 +289,7 @@ class Controller:
         denial_reason is "" and action_id is set when allowed=True.
         """
         # Gate 1: Kill switch — stops all execution immediately.
-        if KILL_SWITCH:
+        if self.cfg.kill_switch:
             return False, "kill_switch_active", None
 
         # Gate 2: Controller inputs must be healthy (analyzer reachable).
@@ -258,7 +306,7 @@ class Controller:
             return False, "no_hypotheses", None
         leading = hypotheses[0]
         confidence = leading.get("confidence", "unknown")
-        if confidence not in ALLOWED_CONFIDENCE:
+        if confidence not in self.cfg.allowed_confidence:
             return False, f"confidence_{confidence}_not_in_allowlist", None
 
         # Gate 5: Cause must map to an allowlisted action.
@@ -278,9 +326,9 @@ class Controller:
         # Gate 7: Cooldown window must have fully elapsed since the last action.
         last_time = self.cooldowns.get(action_id)
         if last_time is not None:
-            elapsed = (now() - last_time).total_seconds()
-            if elapsed < COOLDOWN_SECONDS:
-                remaining = int(COOLDOWN_SECONDS - elapsed)
+            elapsed = (self._now() - last_time).total_seconds()
+            if elapsed < self.cfg.cooldown_seconds:
+                remaining = int(self.cfg.cooldown_seconds - elapsed)
                 return False, f"cooldown_{remaining}s_remaining", None
 
         return True, "", action_id
@@ -307,10 +355,10 @@ class Controller:
             "diagnosis_ids": diagnosis.get("related_anomaly_ids", []),
             "confidence": leading.get("confidence"),
             "cause": leading.get("cause"),
-            "status": "dry_run" if DRY_RUN else "pending",
-            "dry_run": DRY_RUN,
-            "created_at": iso(now()),
-            "expires_at": iso(now() + timedelta(seconds=APPROVAL_EXPIRY_SECONDS)),
+            "status": "dry_run" if self.cfg.dry_run else "pending",
+            "dry_run": self.cfg.dry_run,
+            "created_at": iso(self._now()),
+            "expires_at": iso(self._now() + timedelta(seconds=self.cfg.approval_expiry_seconds)),
             "approved_at": None,
             "started_at": None,
             "completed_at": None,
@@ -324,14 +372,14 @@ class Controller:
             "created",
             service,
             action_id,
-            f"dry_run={DRY_RUN} cause={leading.get('cause')!r}",
+            f"dry_run={self.cfg.dry_run} cause={leading.get('cause')!r}",
         )
         logger.info(
             "Proposal %s created: action=%s service=%s dry_run=%s",
             proposal_id,
             action_id,
             service,
-            DRY_RUN,
+            self.cfg.dry_run,
         )
         return proposal
 
@@ -348,9 +396,9 @@ class Controller:
             raise ValueError(f"Cannot approve proposal with status {proposal['status']!r}")
         # Stale approvals are rejected; the expiry was set at proposal creation.
         expires = datetime.fromisoformat(proposal["expires_at"].replace("Z", "+00:00"))
-        if now() > expires:
+        if self._now() > expires:
             proposal["status"] = "expired"
-            proposal["completed_at"] = iso(now())
+            proposal["completed_at"] = iso(self._now())
             self._record_audit(
                 proposal_id,
                 "expired",
@@ -360,7 +408,7 @@ class Controller:
             )
             raise ValueError("proposal_expired")
         proposal["status"] = "approved"
-        proposal["approved_at"] = iso(now())
+        proposal["approved_at"] = iso(self._now())
         self._record_audit(
             proposal_id,
             "approved",
@@ -383,10 +431,10 @@ class Controller:
             return
 
         # Belt-and-suspenders: re-check kill switch at execution time.
-        if KILL_SWITCH:
+        if self.cfg.kill_switch:
             proposal["status"] = "denied"
             proposal["result"] = "kill_switch_active_at_execution"
-            proposal["completed_at"] = iso(now())
+            proposal["completed_at"] = iso(self._now())
             self._record_audit(
                 proposal_id,
                 "denied_at_execution",
@@ -397,9 +445,9 @@ class Controller:
             logger.warning("Execution denied by kill switch: %s", proposal_id)
             return
 
-        # DRY_RUN proposals are created with status "dry_run" and should never
+        # dry-run proposals are created with status "dry_run" and should never
         # reach execute(). This guard prevents accidental execution if mode changes.
-        if DRY_RUN:
+        if self.cfg.dry_run:
             logger.warning(
                 "execute() called for proposal %s but DRY_RUN=True; skipping.",
                 proposal_id,
@@ -407,7 +455,7 @@ class Controller:
             return
 
         proposal["status"] = "executing"
-        proposal["started_at"] = iso(now())
+        proposal["started_at"] = iso(self._now())
         self._record_audit(
             proposal_id,
             "executing",
@@ -425,8 +473,8 @@ class Controller:
         if not success:
             proposal["status"] = "failed"
             proposal["result"] = "action_http_call_failed"
-            proposal["completed_at"] = iso(now())
-            self.cooldowns[proposal["action_id"]] = now()
+            proposal["completed_at"] = iso(self._now())
+            self.cooldowns[proposal["action_id"]] = self._now()
             RC_ACTIONS.labels(proposal["service"], proposal["action_id"], "failed").inc()
             self._record_audit(
                 proposal_id,
@@ -448,11 +496,11 @@ class Controller:
 
         # Verification window: poll Prometheus until the postcondition is met
         # or the window expires. Never claim success on the HTTP call result alone.
-        deadline = now() + timedelta(seconds=VERIFY_WINDOW_SECONDS)
+        deadline = self._now() + timedelta(seconds=self.cfg.verify_window_seconds)
         result = "unknown"
         last_value: float | None = None
-        while now() < deadline:
-            await asyncio.sleep(VERIFY_POLL_SECONDS)
+        while self._now() < deadline:
+            await self._sleep(self.cfg.verify_poll_seconds)
             value = await self.query_prometheus(action_def["postcondition_query"])
             last_value = value
             if value is not None and value == action_def["postcondition_target"]:
@@ -461,14 +509,14 @@ class Controller:
 
         proposal["status"] = result
         proposal["result"] = result
-        proposal["completed_at"] = iso(now())
+        proposal["completed_at"] = iso(self._now())
         proposal["verification_evidence"] = {
             "query": action_def["postcondition_query"],
             "target": action_def["postcondition_target"],
             "observed": last_value,
-            "window_seconds": VERIFY_WINDOW_SECONDS,
+            "window_seconds": self.cfg.verify_window_seconds,
         }
-        self.cooldowns[proposal["action_id"]] = now()
+        self.cooldowns[proposal["action_id"]] = self._now()
         RC_ACTIONS.labels(proposal["service"], proposal["action_id"], result).inc()
         self._record_audit(
             proposal_id,
@@ -499,7 +547,7 @@ class Controller:
             raise RuntimeError("Analyzer reports unhealthy status")
 
         self.healthy = True
-        self.last_successful_evaluation = iso(now())
+        self.last_successful_evaluation = iso(self._now())
 
         for diagnosis in payload.get("active_diagnoses", []):
             allowed, reason, action_id = self._check_policy(diagnosis)
@@ -516,9 +564,9 @@ class Controller:
                 expires = datetime.fromisoformat(
                     proposal["expires_at"].replace("Z", "+00:00")
                 )
-                if now() > expires:
+                if self._now() > expires:
                     proposal["status"] = "expired"
-                    proposal["completed_at"] = iso(now())
+                    proposal["completed_at"] = iso(self._now())
                     self._record_audit(
                         proposal["proposal_id"],
                         "expired",
@@ -530,8 +578,8 @@ class Controller:
     def snapshot(self) -> dict[str, Any]:
         return {
             "controller_status": "healthy" if self.healthy else "unhealthy",
-            "dry_run": DRY_RUN,
-            "kill_switch": KILL_SWITCH,
+            "dry_run": self.cfg.dry_run,
+            "kill_switch": self.cfg.kill_switch,
             "last_successful_evaluation": self.last_successful_evaluation,
             "proposals": list(self.proposals.values()),
         }
