@@ -572,6 +572,7 @@ class Recorder:
                 "versions": {},
                 "reviews": [],
             }
+            REC_OPEN.set(1)
             logger.warning("Incident opened: %s", self.current["id"])
 
         incident = self.current
