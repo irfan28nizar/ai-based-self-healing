@@ -129,6 +129,21 @@ An active diagnosis has this shape (observed values depend on the injected failu
 }
 ```
 
+## Digital twin (Phase 6)
+
+`simulator/` runs the real detector, analyzer and recovery controller against a deterministic model of the three services on a virtual clock. It cannot reach live services, and everything it prints is labelled **simulated**.
+
+```bash
+.venv/bin/python -m simulator list                       # 21 scenarios
+.venv/bin/python -m simulator run                        # reports in simulator/out/ (git-ignored)
+.venv/bin/python -m simulator run payment_target_down    # one scenario
+.venv/bin/python -m simulator compare                    # diff against simulator/baselines/v1
+.venv/bin/python -m simulator compare --set detector.alert_for_seconds=10   # what-if threshold sweep
+.venv/bin/python -m simulator baseline                   # rewrite the baseline (review the diff first)
+```
+
+Each scenario in `simulator/scenarios/*.toml` has an `[expect]` block; a scenario marked `known_failure` documents an open defect and fails the test suite if it starts passing, so the marker is removed deliberately. The twin does not execute PromQL, so the live Compose demo is still the check for query correctness. See [PHASE6_PLAN.md](PHASE6_PLAN.md).
+
 ## Metrics included
 
 - Request totals by service, method, route template, and status code.
