@@ -185,11 +185,11 @@ If the gate is met, the model gets its own short plan and a decision record. Tha
 - When a slice is merged, add a short note under "Slice notes" and tick it.
 - A behaviour change updates the twin baseline, and from 7.4 also the evaluation baseline. Each update is deliberate and its diff is reviewed.
 
-- [ ] **7.0 Entry gate: live validation** (branch `phase7/7.0-live-gate`)
-  - [ ] Run the Compose stack. Confirm that the controller's F3 postcondition and liveness queries, and the detector's recent-window queries, return the values the twin assumes. Check a healthy target, an injected 503 and a stopped container.
-  - [ ] Record the observed values, and any query fix, in the slice notes. A query fix gets its own test.
-  - [ ] Optional (former slice 6.6): compare the live counts for `payment_injected_503` with the twin's, and state the tolerance or document the gap.
-  - [ ] Record decision D9 (F12) as confirmed by the owner.
+- [x] **7.0 Entry gate: live validation** (branch `phase7/7.0-live-gate`)
+  - [x] Run the Compose stack. Confirm that the controller's F3 postcondition and liveness queries, and the detector's recent-window queries, return the values the twin assumes. Check a healthy target, an injected 503 and a stopped container.
+  - [x] Record the observed values, and any query fix, in the slice notes. A query fix gets its own test. (No fix was needed.)
+  - [ ] Optional (former slice 6.6): compare the live counts for `payment_injected_503` with the twin's, and state the tolerance or document the gap. Not done; the live run showed the same shape (see the slice notes) but no count comparison was made.
+  - [x] Record decision D9 (F12) as confirmed by the owner. The owner asked for Phase 7 to be implemented per this plan on 2026-12-15, which is taken as confirming D9-D18.
 - [ ] **7.1 Incident recorder and store** (branch `phase7/7.1-recorder`)
   - [ ] The controller audit record and the approve endpoint accept and store an `approver` (a claimed name, bounded length). Characterization goldens are updated deliberately (C3).
   - [ ] `services/incident_recorder/`: poll, correlate (section 5), store in SQLite with schema `incident.v1`, retention sweep, allowlist validation on write.
@@ -227,6 +227,8 @@ If the gate is met, the model gets its own short plan and a decision record. Tha
 ### Slice notes
 
 _Appended as slices complete._
+
+- **7.0:** Ran `docker compose up --build` and queried live Prometheus (`scripts/validate_live_promql.sh` repeats the check). **Healthy, with traffic:** the postcondition ratio is 0 and `up` is 1 for all three services. **Payment injected 503, traffic on:** ratio 1, `up` still 1 (as designed, so `up` alone could not show recovery), and the detector's recent-window query returned a real value (67.5 failures in 15 s) and opened `order-service:dependency_failures`; the analyzer first said `insufficient evidence` (the F12 onset behaviour). **After clearing:** ratio 0.16 at +20 s, 0 at +40 s, so verification passes about 40 s after a fix, inside the 60 s verify window. **No traffic for 40 s:** the ratio is NaN, which the controller treats as no observation. **Container stopped:** the ratio query returns no sample, `up` is 0, and the detector opened `payment-service:target_unavailable`. All three match the twin's assumptions; no query needed fixing. The stack was left running by this session and then stopped.
 
 ## 12. Proposed evaluation questions to answer in this phase
 
