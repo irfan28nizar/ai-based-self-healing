@@ -4,6 +4,7 @@ import asyncio
 import logging
 import os
 from collections import deque
+from dataclasses import dataclass
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
 from typing import Any
@@ -12,6 +13,7 @@ import httpx
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from prometheus_client import Counter, Gauge
+from services.shared.clock import Clock
 from services.shared.observability import metrics_response
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -62,12 +64,81 @@ def now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+@dataclass(frozen=True)
+class DetectorConfig:
+    """Detector thresholds. Defaults match docker-compose.yml."""
+
+    evaluation_interval: int = 10
+    alert_for_seconds: int = 20
+    recovery_for_seconds: int = 30
+    error_ratio_threshold: float = 0.25
+    error_min_requests: int = 3
+    latency_p95_threshold_seconds: float = 1.0
+    dependency_error_min_events: int = 2
+    window: str = "2m"
+
+    @classmethod
+    def from_globals(cls) -> "DetectorConfig":
+        """Current module-level (environment-derived) settings."""
+        return cls(
+            evaluation_interval=EVALUATION_INTERVAL,
+            alert_for_seconds=ALERT_FOR_SECONDS,
+            recovery_for_seconds=RECOVERY_FOR_SECONDS,
+            error_ratio_threshold=ERROR_RATIO_THRESHOLD,
+            error_min_requests=ERROR_MIN_REQUESTS,
+            latency_p95_threshold_seconds=LATENCY_P95_THRESHOLD_SECONDS,
+            dependency_error_min_events=DEPENDENCY_ERROR_MIN_EVENTS,
+            window=WINDOW,
+        )
+
+
+def compute_checks(
+    signals: dict[str, dict[str, float]], cfg: DetectorConfig
+) -> dict[str, dict[str, tuple[bool, str]]]:
+    """Pure decision step: turn collected signals into per-service rule checks."""
+    up = signals["up"]
+    errors = signals["errors"]
+    totals = signals["totals"]
+    latencies = signals["latencies"]
+    dependencies = signals["dependencies"]
+    window = cfg.window
+    checks: dict[str, dict[str, tuple[bool, str]]] = {service: {} for service in SERVICES}
+    for service in SERVICES:
+        checks[service]["target_unavailable"] = (
+            up.get(service, 0.0) == 0,
+            "Prometheus target is missing or `up` is 0.",
+        )
+        total = totals.get(service, 0.0)
+        error_count = errors.get(service, 0.0)
+        error_ratio = error_count / total if total > 0 else 0.0
+        checks[service]["elevated_error_rate"] = (
+            total >= cfg.error_min_requests and error_ratio >= cfg.error_ratio_threshold,
+            f"5xx={error_count:.1f}, requests={total:.1f}, ratio={error_ratio:.0%}; threshold={cfg.error_ratio_threshold:.0%} with at least {cfg.error_min_requests} requests in {window}.",
+        )
+        latency = latencies.get(service, 0.0)
+        checks[service]["elevated_latency"] = (
+            latency >= cfg.latency_p95_threshold_seconds,
+            f"p95={latency:.3f}s; threshold={cfg.latency_p95_threshold_seconds:.3f}s over {window}.",
+        )
+
+    dependency_count = dependencies.get("order-service", 0.0)
+    checks["order-service"]["dependency_failures"] = (
+        dependency_count >= cfg.dependency_error_min_events,
+        f"dependency failures={dependency_count:.1f}; threshold={cfg.dependency_error_min_events} in {window}.",
+    )
+    return checks
+
+
 def iso(value: datetime) -> str:
     return value.isoformat().replace("+00:00", "Z")
 
 
 class Detector:
-    def __init__(self) -> None:
+    def __init__(
+        self, config: DetectorConfig | None = None, clock: Clock | None = None
+    ) -> None:
+        self._config = config
+        self.clock = clock
         self.client = httpx.AsyncClient(timeout=PROMETHEUS_TIMEOUT)
         self.states: dict[str, dict[str, Any]] = {}
         self.candidates: dict[str, datetime] = {}
@@ -77,6 +148,14 @@ class Detector:
         for service in SERVICES:
             for rule in RULES:
                 ANOMALIES_ACTIVE.labels(rule, service, SEVERITY[rule]).set(0)
+
+    @property
+    def cfg(self) -> DetectorConfig:
+        """Explicit config if given, else the live module-level settings."""
+        return self._config if self._config is not None else DetectorConfig.from_globals()
+
+    def _now(self) -> datetime:
+        return self.clock.now() if self.clock is not None else now()
 
     async def close(self) -> None:
         await self.client.aclose()
@@ -109,68 +188,52 @@ class Detector:
                 continue
         return values
 
-    async def evaluate(self) -> None:
+    async def collect_signals(self) -> dict[str, dict[str, float]]:
+        """I/O step: run the PromQL queries and return numeric signals."""
         services_re = "|".join(SERVICES)
-        checks: dict[str, dict[str, tuple[bool, str]]] = {
-            service: {} for service in SERVICES
-        }
-
+        window = self.cfg.window
         up = self.numeric_results(
             await self.query(f'up{{job=~"{services_re}"}}'), "job"
         )
         errors = self.numeric_results(
             await self.query(
-                f'sum by (service) (increase(http_requests_total{{service=~"{services_re}",status_code=~"5.."}}[{WINDOW}]))'
+                f'sum by (service) (increase(http_requests_total{{service=~"{services_re}",status_code=~"5.."}}[{window}]))'
             ),
             "service",
         )
         totals = self.numeric_results(
             await self.query(
-                f'sum by (service) (increase(http_requests_total{{service=~"{services_re}"}}[{WINDOW}]))'
+                f'sum by (service) (increase(http_requests_total{{service=~"{services_re}"}}[{window}]))'
             ),
             "service",
         )
         latencies = self.numeric_results(
             await self.query(
-                f'histogram_quantile(0.95, sum by (le, service) (rate(http_request_duration_seconds_bucket{{service=~"{services_re}"}}[{WINDOW}])))'
+                f'histogram_quantile(0.95, sum by (le, service) (rate(http_request_duration_seconds_bucket{{service=~"{services_re}"}}[{window}])))'
             ),
             "service",
         )
         dependencies = self.numeric_results(
             await self.query(
-                f'sum by (service) (increase(business_events_total{{service="order-service",event="order_creation",outcome=~"dependency_error|dependency_unavailable"}}[{WINDOW}]))'
+                f'sum by (service) (increase(business_events_total{{service="order-service",event="order_creation",outcome=~"dependency_error|dependency_unavailable"}}[{window}]))'
             ),
             "service",
         )
+        return {
+            "up": up,
+            "errors": errors,
+            "totals": totals,
+            "latencies": latencies,
+            "dependencies": dependencies,
+        }
 
-        for service in SERVICES:
-            checks[service]["target_unavailable"] = (
-                up.get(service, 0.0) == 0,
-                "Prometheus target is missing or `up` is 0.",
-            )
-            total = totals.get(service, 0.0)
-            error_count = errors.get(service, 0.0)
-            error_ratio = error_count / total if total > 0 else 0.0
-            checks[service]["elevated_error_rate"] = (
-                total >= ERROR_MIN_REQUESTS and error_ratio >= ERROR_RATIO_THRESHOLD,
-                f"5xx={error_count:.1f}, requests={total:.1f}, ratio={error_ratio:.0%}; threshold={ERROR_RATIO_THRESHOLD:.0%} with at least {ERROR_MIN_REQUESTS} requests in {WINDOW}.",
-            )
-            latency = latencies.get(service, 0.0)
-            checks[service]["elevated_latency"] = (
-                latency >= LATENCY_P95_THRESHOLD_SECONDS,
-                f"p95={latency:.3f}s; threshold={LATENCY_P95_THRESHOLD_SECONDS:.3f}s over {WINDOW}.",
-            )
-
-        dependency_count = dependencies.get("order-service", 0.0)
-        checks["order-service"]["dependency_failures"] = (
-            dependency_count >= DEPENDENCY_ERROR_MIN_EVENTS,
-            f"dependency failures={dependency_count:.1f}; threshold={DEPENDENCY_ERROR_MIN_EVENTS} in {WINDOW}.",
-        )
-
-        self.update_states(checks)
+    async def evaluate(self) -> None:
+        signals = await self.collect_signals()
+        self.update_states(compute_checks(signals, self.cfg))
 
     def update_states(self, checks: dict[str, dict[str, tuple[bool, str]]]) -> None:
-        timestamp = now()
+        timestamp = self._now()
+        cfg = self.cfg
         for service, service_checks in checks.items():
             for rule, (triggered, explanation) in service_checks.items():
                 key = f"{service}:{rule}"
@@ -181,7 +244,7 @@ class Detector:
                     if state and state["status"] == "active":
                         state["last_seen"] = iso(timestamp)
                         state["explanation"] = explanation
-                    elif (timestamp - self.candidates[key]).total_seconds() >= ALERT_FOR_SECONDS:
+                    elif (timestamp - self.candidates[key]).total_seconds() >= cfg.alert_for_seconds:
                         anomaly = {
                             "id": key,
                             "rule": rule,
@@ -201,7 +264,7 @@ class Detector:
                     self.candidates.pop(key, None)
                     if state and state["status"] == "active":
                         self.recoveries.setdefault(key, timestamp)
-                        if (timestamp - self.recoveries[key]).total_seconds() >= RECOVERY_FOR_SECONDS:
+                        if (timestamp - self.recoveries[key]).total_seconds() >= cfg.recovery_for_seconds:
                             state["status"] = "resolved"
                             state["resolved_at"] = iso(timestamp)
                             state["last_seen"] = iso(timestamp)

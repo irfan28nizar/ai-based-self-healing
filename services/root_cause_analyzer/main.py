@@ -4,6 +4,7 @@ import asyncio
 import logging
 import os
 from collections import deque
+from dataclasses import dataclass
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
 from typing import Any
@@ -13,6 +14,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from prometheus_client import Counter, Gauge
 
+from services.shared.clock import Clock
 from services.shared.observability import metrics_response
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -54,14 +56,50 @@ def iso(value: datetime) -> str:
     return value.isoformat().replace("+00:00", "Z")
 
 
+@dataclass(frozen=True)
+class AnalyzerConfig:
+    """Analyzer thresholds. Defaults match docker-compose.yml."""
+
+    evaluation_interval: int = 10
+    window: str = "2m"
+    min_dependency_failures: int = 2
+    min_dependency_requests: int = 2
+    dependency_failure_ratio: float = 0.5
+    dependency_p95_threshold: float = 1.0
+
+    @classmethod
+    def from_globals(cls) -> "AnalyzerConfig":
+        """Current module-level (environment-derived) settings."""
+        return cls(
+            evaluation_interval=EVALUATION_INTERVAL,
+            window=WINDOW,
+            min_dependency_failures=MIN_DEPENDENCY_FAILURES,
+            min_dependency_requests=MIN_DEPENDENCY_REQUESTS,
+            dependency_failure_ratio=DEPENDENCY_FAILURE_RATIO,
+            dependency_p95_threshold=DEPENDENCY_P95_THRESHOLD,
+        )
+
+
 class Analyzer:
-    def __init__(self) -> None:
+    def __init__(
+        self, config: AnalyzerConfig | None = None, clock: Clock | None = None
+    ) -> None:
+        self._config = config
+        self.clock = clock
         self.client = httpx.AsyncClient(timeout=REQUEST_TIMEOUT)
         self.healthy = False
         self.last_successful_evaluation: str | None = None
         self.diagnoses: list[dict[str, Any]] = []
         self.transitions: deque[dict[str, Any]] = deque(maxlen=100)
         self._signatures: dict[str, str] = {}
+
+    @property
+    def cfg(self) -> AnalyzerConfig:
+        """Explicit config if given, else the live module-level settings."""
+        return self._config if self._config is not None else AnalyzerConfig.from_globals()
+
+    def _now(self) -> datetime:
+        return self.clock.now() if self.clock is not None else now()
 
     async def close(self) -> None:
         await self.client.aclose()
@@ -108,16 +146,17 @@ class Analyzer:
         return values
 
     async def collect_signals(self) -> dict[str, Any]:
+        cfg = self.cfg
         ups, totals, failures, latencies = await asyncio.gather(
             self.query('up{job=~"user-service|order-service|payment-service"}'),
             self.query(
-                f'sum by (dependency) (increase(dependency_requests_total{{caller="order-service"}}[{WINDOW}]))'
+                f'sum by (dependency) (increase(dependency_requests_total{{caller="order-service"}}[{cfg.window}]))'
             ),
             self.query(
-                f'sum by (dependency) (increase(dependency_requests_total{{caller="order-service",outcome=~"http_error|timeout|connection_error"}}[{WINDOW}]))'
+                f'sum by (dependency) (increase(dependency_requests_total{{caller="order-service",outcome=~"http_error|timeout|connection_error"}}[{cfg.window}]))'
             ),
             self.query(
-                f'histogram_quantile(0.95, sum by (le, dependency) (rate(dependency_request_duration_seconds_bucket{{caller="order-service"}}[{WINDOW}])))'
+                f'histogram_quantile(0.95, sum by (le, dependency) (rate(dependency_request_duration_seconds_bucket{{caller="order-service"}}[{cfg.window}])))'
             ),
         )
         return {
@@ -136,18 +175,20 @@ class Analyzer:
         dependency: str = "none",
         unit: str | None = None,
     ) -> dict[str, Any]:
+        cfg = self.cfg
         return {
             "signal": signal,
             "observed": observed,
             "threshold": threshold,
-            "window": WINDOW,
+            "window": cfg.window,
             "promql": query,
-            "observed_at": iso(now()),
+            "observed_at": iso(self._now()),
             "dependency": dependency,
             "unit": unit,
         }
 
     def make_diagnosis(self, service: str, anomalies: list[dict[str, Any]], signals: dict[str, Any]) -> dict[str, Any]:
+        cfg = self.cfg
         up = signals["up"]
         totals = signals["dependency_totals"]
         failures = signals["dependency_failures"]
@@ -162,14 +203,14 @@ class Analyzer:
             latency = p95s.get(dependency)
             if target is None:
                 missing.append(f"No Prometheus target health sample for {dependency}.")
-            if total is None or total < MIN_DEPENDENCY_REQUESTS:
-                missing.append(f"Insufficient {dependency} call traffic in {WINDOW} to assess its failure rate.")
+            if total is None or total < cfg.min_dependency_requests:
+                missing.append(f"Insufficient {dependency} call traffic in {cfg.window} to assess its failure rate.")
                 continue
             observed_dependencies += 1
             ratio = (failed or 0.0) / total
-            down_evidence = target == 0 and (failed or 0.0) >= MIN_DEPENDENCY_FAILURES
-            failure_evidence = (failed or 0.0) >= MIN_DEPENDENCY_FAILURES and ratio >= DEPENDENCY_FAILURE_RATIO
-            slow_evidence = latency is not None and latency >= DEPENDENCY_P95_THRESHOLD
+            down_evidence = target == 0 and (failed or 0.0) >= cfg.min_dependency_failures
+            failure_evidence = (failed or 0.0) >= cfg.min_dependency_failures and ratio >= cfg.dependency_failure_ratio
+            slow_evidence = latency is not None and latency >= cfg.dependency_p95_threshold
             if down_evidence:
                 hypotheses.append({
                     "cause": f"{dependency} is unavailable",
@@ -178,18 +219,18 @@ class Analyzer:
                     "explanation": f"Order calls to {dependency} are failing while Prometheus reports its target down.",
                     "evidence": [
                         self.evidence("dependency target availability", target, 1, f'up{{job="{dependency}"}}', dependency),
-                        self.evidence("failed dependency calls", round(failed or 0, 2), f">={MIN_DEPENDENCY_FAILURES}", f'sum(increase(dependency_requests_total{{caller="order-service",dependency="{dependency}",outcome=~"http_error|timeout|connection_error"}}[{WINDOW}]))', dependency, "calls"),
+                        self.evidence("failed dependency calls", round(failed or 0, 2), f">={cfg.min_dependency_failures}", f'sum(increase(dependency_requests_total{{caller="order-service",dependency="{dependency}",outcome=~"http_error|timeout|connection_error"}}[{cfg.window}]))', dependency, "calls"),
                     ],
                 })
             elif failure_evidence or slow_evidence:
                 evidence = []
                 if failure_evidence:
                     evidence.extend([
-                        self.evidence("dependency failure ratio", round(ratio, 4), f">={DEPENDENCY_FAILURE_RATIO:.0%}", f'sum(increase(dependency_requests_total{{caller="order-service",dependency="{dependency}",outcome=~"http_error|timeout|connection_error"}}[{WINDOW}])) / sum(increase(dependency_requests_total{{caller="order-service",dependency="{dependency}"}}[{WINDOW}]))', dependency, "ratio"),
-                        self.evidence("failed dependency calls", round(failed or 0, 2), f">={MIN_DEPENDENCY_FAILURES}", f'sum(increase(dependency_requests_total{{caller="order-service",dependency="{dependency}",outcome=~"http_error|timeout|connection_error"}}[{WINDOW}]))', dependency, "calls"),
+                        self.evidence("dependency failure ratio", round(ratio, 4), f">={cfg.dependency_failure_ratio:.0%}", f'sum(increase(dependency_requests_total{{caller="order-service",dependency="{dependency}",outcome=~"http_error|timeout|connection_error"}}[{cfg.window}])) / sum(increase(dependency_requests_total{{caller="order-service",dependency="{dependency}"}}[{cfg.window}]))', dependency, "ratio"),
+                        self.evidence("failed dependency calls", round(failed or 0, 2), f">={cfg.min_dependency_failures}", f'sum(increase(dependency_requests_total{{caller="order-service",dependency="{dependency}",outcome=~"http_error|timeout|connection_error"}}[{cfg.window}]))', dependency, "calls"),
                     ])
                 if slow_evidence:
-                    evidence.append(self.evidence("dependency p95 latency", round(latency, 4), f">={DEPENDENCY_P95_THRESHOLD:.3f}s", f'histogram_quantile(0.95, sum by (le) (rate(dependency_request_duration_seconds_bucket{{caller="order-service",dependency="{dependency}"}}[{WINDOW}])))', dependency, "seconds"))
+                    evidence.append(self.evidence("dependency p95 latency", round(latency, 4), f">={cfg.dependency_p95_threshold:.3f}s", f'histogram_quantile(0.95, sum by (le) (rate(dependency_request_duration_seconds_bucket{{caller="order-service",dependency="{dependency}"}}[{cfg.window}])))', dependency, "seconds"))
                 if target is not None:
                     evidence.append(self.evidence("dependency target availability", target, "1 means scrape reachable", f'up{{job="{dependency}"}}', dependency))
                 hypotheses.append({
@@ -258,7 +299,7 @@ class Analyzer:
             "service": service,
             "status": "diagnosed" if hypotheses[0]["cause"] != "insufficient evidence" else "insufficient_evidence",
             "related_anomaly_ids": [a.get("id") for a in anomalies],
-            "updated_at": iso(now()),
+            "updated_at": iso(self._now()),
             "hypotheses": hypotheses,
             "missing_evidence": sorted(set(missing)),
         }
@@ -275,13 +316,13 @@ class Analyzer:
         for service, diagnosis in current.items():
             signature = repr([(h["cause"], h["confidence"]) for h in diagnosis["hypotheses"]])
             if self._signatures.get(service) != signature:
-                self.transitions.append({"service": service, "transitioned_at": iso(now()), "diagnosis": diagnosis})
+                self.transitions.append({"service": service, "transitioned_at": iso(self._now()), "diagnosis": diagnosis})
             self._signatures[service] = signature
         for old_service in set(self._signatures) - set(current):
-            self.transitions.append({"service": old_service, "transitioned_at": iso(now()), "status": "resolved"})
+            self.transitions.append({"service": old_service, "transitioned_at": iso(self._now()), "status": "resolved"})
             self._signatures.pop(old_service, None)
         self.diagnoses = diagnoses
-        self.last_successful_evaluation = iso(now())
+        self.last_successful_evaluation = iso(self._now())
         for metric in (HYPOTHESIS_ACTIVE, EVIDENCE_OBSERVED):
             for series in list(metric._metrics.values()):
                 series.set(0)
@@ -304,11 +345,12 @@ class Analyzer:
         HYPOTHESES_ACTIVE.set(sum(len(item["hypotheses"]) for item in diagnoses))
 
     def snapshot(self) -> dict[str, Any]:
+        cfg = self.cfg
         return {
             "analyzer_status": "healthy" if self.healthy else "unhealthy",
             "diagnoses_stale": not self.healthy,
             "last_successful_evaluation": self.last_successful_evaluation,
-            "window": WINDOW,
+            "window": cfg.window,
             "active_diagnoses": self.diagnoses,
             "recent_changes": list(self.transitions),
         }
