@@ -102,6 +102,25 @@ services:
       - root-cause-analyzer
       - prometheus
 
+  incident-recorder:
+    build: .
+    command: uvicorn services.incident_recorder.main:app --host 0.0.0.0 --port 8000
+    environment:
+      DETECTOR_URL: http://anomaly-detector:8000
+      ANALYZER_URL: http://root-cause-analyzer:8000
+      CONTROLLER_URL: http://recovery-controller:8000
+      RECORDER_DB_PATH: /data/incidents.db
+      RECORDER_POLL_INTERVAL_SECONDS: "10"
+      RECORDER_QUIET_PERIOD_SECONDS: "60"
+    volumes:
+      - recorder-data:/data
+    ports:
+      - "8007:8000"
+    depends_on:
+      - anomaly-detector
+      - root-cause-analyzer
+      - recovery-controller
+
   grafana:
     image: grafana/grafana:11.2.0
     environment:
@@ -118,5 +137,6 @@ services:
       - prometheus
 
 volumes:
+  recorder-data:
   prometheus-data:
   grafana-data:
