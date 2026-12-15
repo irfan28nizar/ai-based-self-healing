@@ -91,6 +91,7 @@ services:
       RC_REQUEST_TIMEOUT_SECONDS: "3"
       RC_APPROVAL_EXPIRY_SECONDS: "120"
       RC_COOLDOWN_SECONDS: "300"
+      # Injected failures diagnose as "medium"; use "high,medium" to demo them (see README).
       RC_ALLOWED_CONFIDENCE: "high"
       RC_VERIFY_WINDOW_SECONDS: "60"
       RC_VERIFY_POLL_SECONDS: "5"

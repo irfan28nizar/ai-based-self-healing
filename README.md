@@ -172,22 +172,32 @@ No Docker socket access, no shell commands, no credentials in config.
 
 ### Proposal → approve → verify workflow
 
+An injected failure (`/admin/failure`) keeps the service's `/metrics` reachable, so Prometheus still reports it `up`. The analyzer therefore diagnoses it with **medium** confidence ("payment-service is failing or degraded"), and the controller's default allowlist is **high** only, so by default **no proposal is created** for an injected failure. This is deliberate: the controller only acts on strong evidence. Two ways to see a proposal:
+
 ```bash
-# 1. Inject a payment failure and generate traffic
+# Option A (high confidence): stop the container so Prometheus sees it down.
+docker compose stop payment-service
+# ...send a few orders, wait ~60-90 s, then:
+curl http://localhost:8006/proposals        # dry_run proposal for clear_payment_failure
+
+# Option B (injected failure): also allow medium confidence for the demo.
+#   In docker-compose.yml set RC_ALLOWED_CONFIDENCE: "high,medium", then:
+docker compose up -d recovery-controller
 curl -X POST http://localhost:8003/admin/failure \
   -H 'Content-Type: application/json' \
   -d '{"enabled":true,"mode":"unavailable"}'
-
-# 2. After ~30 s, check for a proposal (dry_run=true by default)
+# ...send a few orders, wait ~60-90 s, then:
 curl http://localhost:8006/proposals
-
-# 3. To execute: set RC_DRY_RUN=false in docker-compose.yml and restart
-#    the recovery-controller, then approve the pending proposal:
-curl -X POST http://localhost:8006/proposals/{proposal_id}/approve
-
-# 4. Inspect the audit trail
-curl http://localhost:8006/audit
 ```
+
+Note that in Option A the allowlisted action calls `/admin/failure` on a stopped container, so it fails by design (the twin's `payment_target_down` scenario shows this); Option B is the path where approval can actually succeed. To execute, set `RC_DRY_RUN: "false"`, restart the controller, then approve:
+
+```bash
+curl -X POST http://localhost:8006/proposals/{proposal_id}/approve
+curl http://localhost:8006/audit            # proposal, approval, execution and verification
+```
+
+Dry-run creates one proposal per incident (it closes when the diagnosis clears); an unapproved proposal expires after `RC_APPROVAL_EXPIRY_SECONDS` and a fresh one can then be created.
 
 After the action is called, the controller polls Prometheus for up to `RC_VERIFY_WINDOW_SECONDS` (default 60 s). Recovery requires both that the target's `up` is 1 and that its own 5xx ratio over the last 30 s is 0; no traffic or a missing series is never treated as recovery. It reports `succeeded` (condition held), `failed` (observed not to hold, including a target that is down) or `unknown` (could not be observed); it never claims success on the HTTP call result alone.
 
