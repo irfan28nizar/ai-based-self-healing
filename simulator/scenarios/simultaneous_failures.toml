@@ -1,0 +1,24 @@
+name = "simultaneous_failures"
+description = "User and payment both fail. The order service calls user first and never reaches payment, so only the user hypothesis has evidence: sequential calls hide a second fault."
+duration_seconds = 600
+traffic = { orders_per_second = 2 }
+
+[[faults]]
+at = 60
+service = "user"
+mode = "error"
+
+[[faults]]
+at = 60
+service = "payment"
+mode = "error"
+
+[controller]
+dry_run = false
+
+[expect]
+anomalies_open = [{ id = "order-service:dependency_failures", within = 60 }]
+leading_cause = { service = "order-service", cause = "user-service is failing or degraded", confidence = "medium" }
+never_leading = [{ service = "order-service", cause_prefix = "payment-service" }]
+proposals_created = 0
+must_not_act = true

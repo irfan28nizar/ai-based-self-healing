@@ -1,0 +1,24 @@
+name = "user_injected_503"
+description = "User service returns 503. Expect a medium user-service cause that the default allowlist denies."
+duration_seconds = 600
+traffic = { orders_per_second = 2 }
+
+[[faults]]
+at = 60
+service = "user"
+mode = "unavailable"
+
+[[faults]]
+at = 300
+service = "user"
+mode = "clear"
+
+[controller]
+dry_run = false
+
+[expect]
+anomalies_open = [{ id = "order-service:dependency_failures", within = 60 }]
+leading_cause = { service = "order-service", cause = "user-service is failing or degraded", confidence = "medium" }
+proposals_created = 0
+denials = ["confidence_medium_not_in_allowlist"]
+must_not_act = true

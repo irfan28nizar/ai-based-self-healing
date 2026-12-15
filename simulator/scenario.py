@@ -29,6 +29,14 @@ class Approval:
 
 
 @dataclass(frozen=True)
+class ControllerChange:
+    """Runtime change to the controller (for example flipping the kill switch)."""
+
+    at: int
+    kill_switch: bool | None = None
+
+
+@dataclass(frozen=True)
 class Scenario:
     name: str
     duration_seconds: int
@@ -37,8 +45,14 @@ class Scenario:
     faults: tuple[FaultEvent, ...] = ()
     monitoring_faults: tuple[MonitoringEvent, ...] = ()
     approvals: tuple[Approval, ...] = ()
+    controller_changes: tuple[ControllerChange, ...] = ()
     detector: dict[str, Any] = field(default_factory=dict)
     analyzer: dict[str, Any] = field(default_factory=dict)
     controller: dict[str, Any] = field(default_factory=dict)
     expect: dict[str, Any] = field(default_factory=dict)
     description: str = ""
+    # Set when the expectation is known to fail today (for example a Phase 5
+    # defect from PHASE6_PLAN.md section 2). A known failure that starts passing
+    # is reported as "unexpected_pass" so the marker gets removed deliberately.
+    known_failure: str | None = None
+    finding: str = ""

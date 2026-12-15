@@ -1,0 +1,24 @@
+name = "slow_dependency"
+description = "Payment answers after 3 s (under the 5 s client timeout). Latency anomalies and a medium cause from dependency p95; denied."
+duration_seconds = 600
+traffic = { orders_per_second = 2 }
+
+[[faults]]
+at = 60
+service = "payment"
+mode = "slow"
+delay_seconds = 3.0
+
+[[faults]]
+at = 300
+service = "payment"
+mode = "clear"
+
+[controller]
+dry_run = false
+
+[expect]
+anomalies_open = [{ id = "payment-service:elevated_latency", within = 90 }]
+leading_cause = { service = "order-service", cause = "payment-service is failing or degraded", confidence = "medium" }
+proposals_created = 0
+must_not_act = true

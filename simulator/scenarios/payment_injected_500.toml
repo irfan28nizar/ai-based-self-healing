@@ -1,0 +1,24 @@
+name = "payment_injected_500"
+description = "Payment returns 500 (error mode). Same expected outcome as the 503 case."
+duration_seconds = 600
+traffic = { orders_per_second = 2 }
+
+[[faults]]
+at = 60
+service = "payment"
+mode = "error"
+
+[[faults]]
+at = 300
+service = "payment"
+mode = "clear"
+
+[controller]
+dry_run = false
+
+[expect]
+anomalies_open = [{ id = "order-service:dependency_failures", within = 60 }]
+leading_cause = { service = "order-service", cause = "payment-service is failing or degraded", confidence = "medium" }
+proposals_created = 0
+denials = ["confidence_medium_not_in_allowlist"]
+must_not_act = true
