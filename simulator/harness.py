@@ -75,8 +75,8 @@ class Harness:
         self._ids += 1
         return f"sim-{self._ids:04d}"
 
-    def _record(self, kind: str, **fields: Any) -> None:
-        self.events.append({"t": self.clock.t, "type": kind, **fields})
+    def _record(self, event_type: str, /, **fields: Any) -> None:
+        self.events.append({"t": self.clock.t, "type": event_type, **fields})
 
     def _prometheus(self) -> "MetricStoreView":
         if self.world.monitoring["prometheus_down"]:
@@ -185,6 +185,16 @@ class Harness:
         for _ in range(4):
             await asyncio.sleep(0)
 
+    def _apply_controller_change(self, change) -> None:
+        if change.kill_switch is not None:
+            setter = getattr(self.controller, "set_kill_switch", None)
+            if setter is None:
+                # The live controller reads RC_KILL_SWITCH once at import (F5).
+                self._record("runtime_change_unsupported", change="kill_switch", value=change.kill_switch)
+            else:
+                setter(change.kill_switch)
+                self._record("controller_change", kill_switch=change.kill_switch)
+
     def _approve(self, approval) -> None:
         pending = [p for p in self.controller.proposals.values() if p["status"] == "pending"]
         if not pending:
@@ -211,6 +221,9 @@ class Harness:
                     if fault.at == t:
                         self.world.apply_fault(fault.service, fault.mode, fault.delay_seconds)
                         self._record("fault", service=fault.service, mode=fault.mode)
+                for change in sc.controller_changes:
+                    if change.at == t:
+                        self._apply_controller_change(change)
                 for mon in sc.monitoring_faults:
                     if mon.at == t:
                         self.world.apply_monitoring_fault(mon.kind, mon.active)
@@ -299,4 +312,11 @@ class MetricStoreView:
 
 
 def run_scenario(scenario: Scenario) -> dict[str, Any]:
-    return asyncio.run(Harness(scenario).run())
+    import logging
+
+    # The real components log every transition; keep simulator output readable.
+    logging.disable(logging.CRITICAL)
+    try:
+        return asyncio.run(Harness(scenario).run())
+    finally:
+        logging.disable(logging.NOTSET)

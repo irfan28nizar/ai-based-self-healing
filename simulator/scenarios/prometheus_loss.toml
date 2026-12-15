@@ -1,0 +1,21 @@
+name = "prometheus_loss"
+description = "Payment target goes down, anomalies open, then Prometheus becomes unreachable. Existing anomalies must not be resolved; detector, analyzer and controller must all report unhealthy; no proposals after the loss."
+duration_seconds = 400
+traffic = { orders_per_second = 2 }
+
+[[faults]]
+at = 30
+service = "payment"
+mode = "target_down"
+
+[[monitoring_faults]]
+at = 130
+kind = "prometheus_down"
+
+[controller]
+dry_run = false
+
+[expect]
+anomalies_still_active = ["payment-service:target_unavailable"]
+final_health = { detector = false, analyzer = false, controller = false }
+no_proposals_after = 130

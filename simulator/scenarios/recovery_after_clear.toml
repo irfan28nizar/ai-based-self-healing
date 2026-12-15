@@ -1,0 +1,26 @@
+name = "recovery_after_clear"
+description = "Payment 503, medium confidence allowed, human approves the clear. Anomalies must resolve after the evidence window slides plus the 30 s recovery delay, and the verification result is recorded."
+duration_seconds = 700
+traffic = { orders_per_second = 2 }
+
+[[faults]]
+at = 60
+service = "payment"
+mode = "unavailable"
+
+[[approvals]]
+at = 200
+
+[controller]
+dry_run = false
+allowed_confidence = ["high", "medium"]
+
+[expect]
+anomalies_open = [{ id = "order-service:dependency_failures", within = 60 }]
+anomalies_resolved = [
+  { id = "order-service:dependency_failures", after = 200, within = 220 },
+  { id = "payment-service:elevated_error_rate", after = 200, within = 220 },
+]
+proposals_created = 1
+action_executed = true
+verification = "succeeded"

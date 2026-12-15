@@ -1,0 +1,10 @@
+name = "baseline_clean"
+description = "No fault. Nothing should open, be diagnosed or be proposed."
+duration_seconds = 600
+traffic = { orders_per_second = 2 }
+
+[expect]
+no_anomalies = true
+no_diagnosis = true
+proposals_created = 0
+must_not_act = true

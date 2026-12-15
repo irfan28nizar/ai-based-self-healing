@@ -277,7 +277,9 @@ Confirmed by reading the code (F1 also reproduced with a probe script). Fix thes
 | F6 | Each service's diagnosis includes hypotheses for every dependency, so a user-service anomaly can lead with "payment-service is failing", and the controller would propose the payment action. | `root_cause_analyzer/main.py` `make_diagnosis` |
 | F7 | A verification timeout is reported `unknown`, never `failed`. | `Controller.execute` |
 | F8 | The task that runs an approved action is not retained and can be garbage-collected. | `approve_proposal` |
-| F9 | Order-service 502 detail echoes the dependency URL, which contains the user ID. | `order/main.py` |
+| F9 | Order-service 502 detail echoes the dependency URL, which contains the user ID. **Fixed in slice 6.-1.** | `order/main.py` |
+| F10 | A 10 s failure burst keeps a dependency anomaly open for about 140 s because the rule uses a 2 m `increase()` window, defeating the 20 s debounce. Found by the twin. | detector rules |
+| F11 | After a fault clears, the analyzer drifts to `order-service local behavior` / `insufficient evidence` while anomalies drain. Found by the twin. | `make_diagnosis` |
 
 Other open work: no tests for user/order/payment services or the controller HTTP API; no Grafana panels for `rc_*` metrics; no `requirements-dev.txt` or `pytest.ini`; README Phase 5 walkthrough does not work as written (F4).
 
