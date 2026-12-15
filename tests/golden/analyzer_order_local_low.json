@@ -1,0 +1,31 @@
+{
+  "hypotheses": [
+    {
+      "cause": "order-service local behavior",
+      "confidence": "low",
+      "evidence": [
+        {
+          "dependency": "none",
+          "observed": [
+            "order-service:elevated_error_rate"
+          ],
+          "observed_at": "2026-12-01T00:00:00Z",
+          "promql": "detector /anomalies",
+          "signal": "active service anomalies",
+          "threshold": "active anomaly",
+          "unit": null,
+          "window": "2m"
+        }
+      ],
+      "explanation": "Order service is the leading low-confidence hypothesis because both dependencies are reachable and have enough normal call traffic.",
+      "rank": 1
+    }
+  ],
+  "missing_evidence": [],
+  "related_anomaly_ids": [
+    "order-service:elevated_error_rate"
+  ],
+  "service": "order-service",
+  "status": "diagnosed",
+  "updated_at": "2026-12-01T00:00:00Z"
+}

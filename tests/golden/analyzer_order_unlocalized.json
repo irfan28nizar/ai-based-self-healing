@@ -1,0 +1,34 @@
+{
+  "hypotheses": [
+    {
+      "cause": "insufficient evidence",
+      "confidence": "low",
+      "evidence": [
+        {
+          "dependency": "none",
+          "observed": [
+            "order-service:elevated_error_rate"
+          ],
+          "observed_at": "2026-12-01T00:00:00Z",
+          "promql": "detector /anomalies",
+          "signal": "active service anomalies",
+          "threshold": "active anomaly",
+          "unit": null,
+          "window": "2m"
+        }
+      ],
+      "explanation": "The order service has an active anomaly, but there is not enough dependency traffic and health evidence to localize its cause.",
+      "rank": 1
+    }
+  ],
+  "missing_evidence": [
+    "Insufficient payment-service call traffic in 2m to assess its failure rate.",
+    "Insufficient user-service call traffic in 2m to assess its failure rate."
+  ],
+  "related_anomaly_ids": [
+    "order-service:elevated_error_rate"
+  ],
+  "service": "order-service",
+  "status": "insufficient_evidence",
+  "updated_at": "2026-12-01T00:00:00Z"
+}

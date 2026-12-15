@@ -1,0 +1,49 @@
+{
+  "hypotheses": [
+    {
+      "cause": "payment-service is failing or degraded",
+      "confidence": "medium",
+      "evidence": [
+        {
+          "dependency": "payment-service",
+          "observed": 0.8,
+          "observed_at": "2026-12-01T00:00:00Z",
+          "promql": "sum(increase(dependency_requests_total{caller=\"order-service\",dependency=\"payment-service\",outcome=~\"http_error|timeout|connection_error\"}[2m])) / sum(increase(dependency_requests_total{caller=\"order-service\",dependency=\"payment-service\"}[2m]))",
+          "signal": "dependency failure ratio",
+          "threshold": ">=50%",
+          "unit": "ratio",
+          "window": "2m"
+        },
+        {
+          "dependency": "payment-service",
+          "observed": 8,
+          "observed_at": "2026-12-01T00:00:00Z",
+          "promql": "sum(increase(dependency_requests_total{caller=\"order-service\",dependency=\"payment-service\",outcome=~\"http_error|timeout|connection_error\"}[2m]))",
+          "signal": "failed dependency calls",
+          "threshold": ">=2",
+          "unit": "calls",
+          "window": "2m"
+        },
+        {
+          "dependency": "payment-service",
+          "observed": 1,
+          "observed_at": "2026-12-01T00:00:00Z",
+          "promql": "up{job=\"payment-service\"}",
+          "signal": "dependency target availability",
+          "threshold": "1 means scrape reachable",
+          "unit": null,
+          "window": "2m"
+        }
+      ],
+      "explanation": "Order-service telemetry shows elevated failures or latency on calls to payment-service; this supports a dependency-side hypothesis but does not prove causality for individual requests.",
+      "rank": 1
+    }
+  ],
+  "missing_evidence": [],
+  "related_anomaly_ids": [
+    "order-service:dependency_failures"
+  ],
+  "service": "order-service",
+  "status": "diagnosed",
+  "updated_at": "2026-12-01T00:00:00Z"
+}

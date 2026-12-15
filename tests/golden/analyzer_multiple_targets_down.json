@@ -1,0 +1,34 @@
+{
+  "hypotheses": [
+    {
+      "cause": "multiple service targets unavailable",
+      "confidence": "medium",
+      "evidence": [
+        {
+          "dependency": "none",
+          "observed": [
+            "payment-service",
+            "user-service"
+          ],
+          "observed_at": "2026-12-01T00:00:00Z",
+          "promql": "up{job=~\"user-service|order-service|payment-service\"}",
+          "signal": "unavailable service targets",
+          "threshold": "one or more targets unavailable",
+          "unit": null,
+          "window": "2m"
+        }
+      ],
+      "explanation": "Several services are unreachable at once; the shared cause is uncertain and needs operator review.",
+      "rank": 1
+    }
+  ],
+  "missing_evidence": [
+    "The current metrics cannot determine whether these failures share one underlying cause."
+  ],
+  "related_anomaly_ids": [
+    "order-service:target_unavailable"
+  ],
+  "service": "order-service",
+  "status": "diagnosed",
+  "updated_at": "2026-12-01T00:00:00Z"
+}

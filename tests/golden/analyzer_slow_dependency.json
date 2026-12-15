@@ -1,0 +1,39 @@
+{
+  "hypotheses": [
+    {
+      "cause": "payment-service is failing or degraded",
+      "confidence": "medium",
+      "evidence": [
+        {
+          "dependency": "payment-service",
+          "observed": 3.0,
+          "observed_at": "2026-12-01T00:00:00Z",
+          "promql": "histogram_quantile(0.95, sum by (le) (rate(dependency_request_duration_seconds_bucket{caller=\"order-service\",dependency=\"payment-service\"}[2m])))",
+          "signal": "dependency p95 latency",
+          "threshold": ">=1.000s",
+          "unit": "seconds",
+          "window": "2m"
+        },
+        {
+          "dependency": "payment-service",
+          "observed": 1,
+          "observed_at": "2026-12-01T00:00:00Z",
+          "promql": "up{job=\"payment-service\"}",
+          "signal": "dependency target availability",
+          "threshold": "1 means scrape reachable",
+          "unit": null,
+          "window": "2m"
+        }
+      ],
+      "explanation": "Order-service telemetry shows elevated failures or latency on calls to payment-service; this supports a dependency-side hypothesis but does not prove causality for individual requests.",
+      "rank": 1
+    }
+  ],
+  "missing_evidence": [],
+  "related_anomaly_ids": [
+    "order-service:elevated_latency"
+  ],
+  "service": "order-service",
+  "status": "diagnosed",
+  "updated_at": "2026-12-01T00:00:00Z"
+}
