@@ -1,0 +1,22 @@
+{
+  "failed_checks": [],
+  "known_failure": null,
+  "metrics": {
+    "abstentions": 0,
+    "anomalies_opened": 0,
+    "assessment": "healthy",
+    "detection_delay_seconds": null,
+    "diagnosis_delay_seconds": null,
+    "diagnosis_events": 0,
+    "false_actions": 0,
+    "insufficient_evidence_share": null,
+    "missed_detections": 0,
+    "proposals_created": 0,
+    "time_to_proposal_seconds": null,
+    "time_to_recovery_seconds": null
+  },
+  "outcome": "pass",
+  "scenario": "baseline_clean",
+  "simulated": true,
+  "timeline": []
+}

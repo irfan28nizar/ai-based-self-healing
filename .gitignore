@@ -38,3 +38,6 @@ data/
 
 # Byte-compiled / optimized / DLL files
 *.pyc
+
+# Simulator output (regenerate with: python -m simulator run)
+simulator/out/
