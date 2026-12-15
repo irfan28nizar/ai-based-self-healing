@@ -160,6 +160,18 @@ curl http://localhost:8007/incidents?state=open
 curl http://localhost:8007/incidents/inc-1
 ```
 
+**Review.** A person can confirm or correct what the system concluded about a *closed* incident:
+
+```bash
+python -m incident_review list                       # closed incidents with no review yet
+python -m incident_review show inc-1                 # timeline: anomalies, diagnoses, decisions, proposals
+python -m incident_review review inc-1 \
+  --cause dependency_degraded:payment-service \
+  --helpful yes --action not_applicable --reviewer "Your Name" --note "optional, 500 chars max"
+```
+
+`--cause` is a `cause_code` or `unknown`; `--helpful` is `yes|partly|no`; `--action` is `yes|no|not_applicable`. The same review is `POST /incidents/{id}/review` with those fields as JSON. A later review does not overwrite the earlier one: every version is kept and the latest counts. The reviewer is a claim until Phase 8 adds authentication. Notes that look like an email address or contain six or more digits in a row are rejected. Labels live only in the incident store and never become Prometheus labels. `GET /incidents/export?reviewed=true` returns reviewed incidents in the format the evaluation harness (slice 7.4) reads; it leaves out the free-text note.
+
 ## Metrics included
 
 - Request totals by service, method, route template, and status code.
