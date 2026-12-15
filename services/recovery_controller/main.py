@@ -51,6 +51,13 @@ VERIFY_POLL_SECONDS = max(1, int(os.getenv("RC_VERIFY_POLL_SECONDS", "5")))
 # postcondition that confirms recovery. No Docker socket, no shell commands,
 # no URLs with identifiers, no credentials.
 # ---------------------------------------------------------------------------
+# Completed proposals kept in memory; the oldest finished ones are dropped past this.
+PROPOSAL_RETENTION = 200
+# A dry-run proposal is closed once its diagnosis has been absent this many
+# evaluation intervals, so one incident produces one proposal.
+DRY_RUN_CLOSE_AFTER_INTERVALS = 2
+ACTIVE_STATUSES = ("dry_run", "pending", "approved", "executing")
+
 ACTION_REGISTRY: dict[str, dict[str, Any]] = {
     "clear_payment_failure": {
         "action_id": "clear_payment_failure",
@@ -181,6 +188,8 @@ class Controller:
         self.audit: deque[dict[str, Any]] = deque(maxlen=200)
         # cooldowns maps action_id → datetime of last completed action.
         self.cooldowns: dict[str, datetime] = {}
+        # proposal_id -> last time its diagnosis was still implicating the action.
+        self._last_seen: dict[str, datetime] = {}
 
     @property
     def cfg(self) -> ControllerConfig:
@@ -322,11 +331,11 @@ class Controller:
         if action_id is None:
             return False, "no_action_mapped_to_cause", None
 
-        # Gate 6: No existing pending/approved/executing proposal for the same action.
+        # Gate 6: No existing dry-run/pending/approved/executing proposal for the same action.
         for proposal in self.proposals.values():
             if (
                 proposal["action_id"] == action_id
-                and proposal["status"] in ("pending", "approved", "executing")
+                and proposal["status"] in ACTIVE_STATUSES
             ):
                 return False, "duplicate_active_proposal", None
 
@@ -565,6 +574,9 @@ class Controller:
                 RC_PROPOSALS_DENIED.labels(service, reason).inc()
                 logger.debug("Proposal denied for %s: %s", service, reason)
 
+        self._close_finished_dry_runs(payload.get("active_diagnoses", []))
+        self._prune_proposals()
+
         # Expire stale approved proposals that were never executed in time.
         for proposal in self.proposals.values():
             if proposal["status"] == "approved" and proposal.get("expires_at"):
@@ -581,6 +593,43 @@ class Controller:
                         proposal["action_id"],
                         "proposal expiry elapsed before execution could start",
                     )
+
+    def _leading_action(self, diagnosis: dict[str, Any]) -> str | None:
+        hypotheses = diagnosis.get("hypotheses") or []
+        return self._cause_to_action(hypotheses[0].get("cause", "")) if hypotheses else None
+
+    def _close_finished_dry_runs(self, diagnoses: list[dict[str, Any]]) -> None:
+        """Close dry-run proposals whose incident has ended (one proposal per incident)."""
+        implied = {a for a in (self._leading_action(d) for d in diagnoses) if a}
+        grace = DRY_RUN_CLOSE_AFTER_INTERVALS * self.cfg.evaluation_interval
+        for proposal_id, proposal in self.proposals.items():
+            if proposal["status"] != "dry_run":
+                continue
+            now_ = self._now()
+            last_seen = self._last_seen.setdefault(proposal_id, now_)
+            if proposal["action_id"] in implied:
+                self._last_seen[proposal_id] = now_
+            elif (now_ - last_seen).total_seconds() >= grace:
+                proposal["status"] = "dry_run_resolved"
+                proposal["completed_at"] = iso(self._now())
+                self._record_audit(
+                    proposal_id,
+                    "dry_run_resolved",
+                    proposal["service"],
+                    proposal["action_id"],
+                    "diagnosis no longer implicates this action",
+                )
+
+    def _prune_proposals(self) -> None:
+        """Bound memory: drop the oldest finished proposals beyond the retention limit."""
+        excess = len(self.proposals) - PROPOSAL_RETENTION
+        if excess <= 0:
+            return
+        for proposal_id in [
+            pid for pid, p in self.proposals.items() if p["status"] not in ACTIVE_STATUSES
+        ][:excess]:
+            del self.proposals[proposal_id]
+            self._last_seen.pop(proposal_id, None)
 
     def snapshot(self) -> dict[str, Any]:
         return {
