@@ -29,7 +29,6 @@ CONTROLLER_OFFSET = 7
 
 _UP_QUERY = re.compile(r'^up\{job="([a-z-]+)"\}$')
 
-
 class SimulationError(RuntimeError):
     pass
 
@@ -62,6 +61,12 @@ class Harness:
         self.detector = detector_module.Detector(self.detector_cfg, self.clock)
         self.analyzer = analyzer_module.Analyzer(self.analyzer_cfg, self.clock)
         self.controller = controller_module.Controller(self.controller_cfg, self.clock, id_factory=self._next_id)
+        # The controller's postcondition queries, keyed by their exact text so
+        # the twin evaluates precisely what the controller asks for.
+        self._postcondition_queries = {
+            controller_module.postcondition_query(spec.name): spec.name
+            for spec in self.topology.services.values()
+        }
         self._wire()
 
         self._active_anomalies: dict[str, dict] = {}
@@ -108,9 +113,12 @@ class Harness:
             if harness.world.monitoring["prometheus_down"]:
                 return None
             match = _UP_QUERY.match(expression)
-            if not match:
+            if match:
+                return harness.world.store.up().get(match.group(1))
+            service = harness._postcondition_queries.get(expression)
+            if service is None:
                 raise SimulationError(f"simulator does not model PromQL {expression!r}")
-            return harness.world.store.up().get(match.group(1))
+            return harness._error_ratio(service)
 
         async def call_action(target_service: str, endpoint: str, payload: dict[str, Any]) -> bool:
             if endpoint != "/admin/failure" or payload != {"enabled": False}:
@@ -140,6 +148,24 @@ class Harness:
         self.controller.query_prometheus = query_prometheus
         self.controller.call_action = call_action
         self.controller._check_policy = check_policy
+
+    def _error_ratio(self, service: str) -> float | None:
+        """5xx ratio over the postcondition window, only while the target is up.
+
+        None (no sample) for no traffic, no series, or a target that is not up:
+        absence of evidence is never recovery.
+        """
+        store = self.world.store
+        if store.up().get(service) != 1.0:
+            return None
+        window = controller_module.POSTCONDITION_WINDOW
+        total = store.increase_by("http_requests_total", "service", window).get(service, 0.0)
+        if total <= 0:
+            return None
+        errors = store.increase_by(
+            "http_requests_total", "service", window, {"status_code": lambda v: len(v) == 3 and v.startswith("5")}
+        ).get(service, 0.0)
+        return errors / total
 
     # ---------------------------------------------------------- evaluation
     async def _evaluate(self, name: str, component, down_flag: str | None = None) -> None:

@@ -38,7 +38,7 @@
     },
     {
       "action_id": "clear_payment_failure",
-      "detail": "postcondition observed=0.0 target=1.0",
+      "detail": "postcondition observed=0.5 target=0.0",
       "event": "failed",
       "proposal_id": "id0001",
       "record_id": "id0006",
@@ -78,9 +78,11 @@
       "status": "failed",
       "target_service": "payment-service",
       "verification_evidence": {
-        "observed": 0.0,
-        "query": "up{job=\"payment-service\"}",
-        "target": 1.0,
+        "liveness_query": "up{job=\"payment-service\"}",
+        "observed": 0.5,
+        "observed_liveness": 1.0,
+        "query": "(sum(increase(http_requests_total{service=\"payment-service\",status_code=~\"5..\"}[30s])) or vector(0)) / sum(increase(http_requests_total{service=\"payment-service\"}[30s])) and on() (up{job=\"payment-service\"} == 1)",
+        "target": 0.0,
         "window_seconds": 10
       }
     }

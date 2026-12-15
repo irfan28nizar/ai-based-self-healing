@@ -1,8 +1,6 @@
 {
-  "failed_checks": [
-    "verification"
-  ],
-  "known_failure": "F3",
+  "failed_checks": [],
+  "known_failure": null,
   "metrics": {
     "abstentions": 7,
     "anomalies_opened": 3,
@@ -17,7 +15,7 @@
     "time_to_proposal_seconds": 67,
     "time_to_recovery_seconds": null
   },
-  "outcome": "known_failure",
+  "outcome": "pass",
   "scenario": "verification_masks_refailure",
   "simulated": true,
   "timeline": [
@@ -41,8 +39,8 @@
     "t= 150 action_call target=payment-service ok=True",
     "t= 150 proposal_status status=executing action_id=clear_payment_failure proposal_id=sim-0001",
     "t= 152 fault service=payment mode=unavailable",
-    "t= 155 proposal_status status=succeeded result=succeeded action_id=clear_payment_failure proposal_id=sim-0001",
-    "t= 157 policy service=order-service allowed=False reason=cooldown_298s_remaining",
-    "t= 157 policy service=payment-service allowed=False reason=cooldown_298s_remaining"
+    "t= 210 proposal_status status=failed result=failed action_id=clear_payment_failure proposal_id=sim-0001",
+    "t= 217 policy service=order-service allowed=False reason=cooldown_293s_remaining",
+    "t= 217 policy service=payment-service allowed=False reason=cooldown_293s_remaining"
   ]
 }
