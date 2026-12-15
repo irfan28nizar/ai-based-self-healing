@@ -174,3 +174,45 @@ async def test_f5_kill_switch_endpoint_changes_state_without_restart(monkeypatch
         assert (await client.get("/proposals")).json()["kill_switch"] is True
         assert (await client.post("/kill-switch", json={"enabled": "nope"})).status_code == 422
     await fresh.close()
+
+
+# ------------------------------------------------------------------- F6
+def _signals(**overrides):
+    base = {
+        "up": {"user-service": 1, "order-service": 1, "payment-service": 1},
+        "dependency_totals": {"user-service": 10, "payment-service": 10},
+        "dependency_failures": {"payment-service": 10},
+        "dependency_p95": {},
+    }
+    base.update(overrides)
+    return base
+
+
+def _diagnose(service, anomaly_rule):
+    from services.root_cause_analyzer import main as rca
+
+    analyzer = rca.Analyzer(rca.AnalyzerConfig())
+    try:
+        return analyzer.make_diagnosis(service, [{"id": f"{service}:{anomaly_rule}", "rule": anomaly_rule}], _signals())
+    finally:
+        asyncio.run(analyzer.close())
+
+
+def test_f6_leaf_service_diagnosis_is_not_led_by_another_services_cause():
+    diagnosis = _diagnose("user-service", "elevated_error_rate")
+    causes = [h["cause"] for h in diagnosis["hypotheses"]]
+    assert not any(c.startswith("payment-service") for c in causes)
+    assert diagnosis["status"] == "insufficient_evidence"
+    assert not any("payment-service" in note for note in diagnosis["missing_evidence"])
+
+
+def test_f6_leaf_service_still_sees_its_own_dependency_evidence():
+    diagnosis = _diagnose("payment-service", "elevated_error_rate")
+    assert diagnosis["hypotheses"][0]["cause"] == "payment-service is failing or degraded"
+    assert all(e["dependency"] in ("payment-service", "none") for e in diagnosis["hypotheses"][0]["evidence"])
+
+
+def test_f6_order_service_still_considers_both_dependencies():
+    diagnosis = _diagnose("order-service", "dependency_failures")
+    assert diagnosis["hypotheses"][0]["cause"] == "payment-service is failing or degraded"
+    assert diagnosis["status"] == "diagnosed"
