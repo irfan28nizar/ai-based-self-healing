@@ -2,11 +2,11 @@
 
 **Purpose:** This is the single starting document for anyone continuing the project. It records the current implementation, architecture, repository layout, technology choices, eight-phase roadmap, boundaries, and a copy-ready continuation prompt.
 
-**Status at handoff:** Phases 1–4 are implemented in the local demo. The latest recorded test run was `python3 -m pytest -q` with **10 passed**. Phases 5–8 below are a proposed direction, not existing implementation or previously approved requirements; confirm scope before building them.
+**Status at handoff (updated 2026-12-15):** Phases 1–5 are implemented in the local demo. The latest recorded test run was `python3 -m pytest -q` with **20 passed** (Python 3.9.6 locally; the container uses 3.12). Phase 6 has a written plan (`PHASE6_PLAN.md`) but no code, and its decisions D1–D7 were confirmed on 2026-12-15. Phases 7–8 are a proposed direction, not approved requirements; confirm scope before building them. Known Phase 5 defects are listed in section 8.
 
 ## 1. Project objective
 
-Build a small, inspectable self-healing system for a three-service order flow. It should detect sustained service problems, explain likely causes using evidence, and eventually recommend and execute narrowly bounded recovery actions under explicit safeguards. The project is a learning/demo system, not production-ready infrastructure.
+Build a small, inspectable self-healing system for a three-service order flow. It should detect sustained service problems, explain likely causes using evidence, and recommend and execute narrowly bounded recovery actions under explicit safeguards. The project is a learning/demo system, not production-ready infrastructure.
 
 The system must prefer safe, explainable behavior:
 
@@ -29,12 +29,18 @@ flowchart LR
     Detector[Anomaly detector] -->|PromQL| Prom
     RCA[Root-cause analyzer] -->|active anomalies| Detector
     RCA -->|PromQL evidence| Prom
+    Controller[Recovery controller] -->|diagnoses| RCA
+    Controller -->|postcondition query| Prom
+    Controller -->|allowlisted /admin/failure clear| User
+    Controller -->|allowlisted /admin/failure clear| Order
+    Controller -->|allowlisted /admin/failure clear| Payment
     Prom --> Grafana[Grafana dashboard]
     Detector --> Prom
     RCA --> Prom
+    Controller --> Prom
 ```
 
-The application is three FastAPI services. The order service calls user and payment sequentially. Each service exports request/business metrics and `/health`; order also exports fixed-label dependency-call counts and latency. Prometheus scrapes every five seconds and retains seven days. The anomaly detector polls Prometheus every ten seconds and keeps anomaly state in memory. The root-cause analyzer polls the detector and Prometheus every ten seconds, ranks rule-based hypotheses, and keeps diagnosis state in memory. Grafana displays the metrics and bounded diagnosis signals. Local admin endpoints inject development failures; they are not production controls.
+The application is three FastAPI services. The order service calls user and payment sequentially. Each service exports request/business metrics and `/health`; order also exports fixed-label dependency-call counts and latency. Prometheus scrapes every five seconds and retains seven days. The anomaly detector polls Prometheus every ten seconds and keeps anomaly state in memory. The root-cause analyzer polls the detector and Prometheus every ten seconds, ranks rule-based hypotheses, and keeps diagnosis state in memory. The recovery controller polls the analyzer every 15 seconds, applies seven policy gates, and creates proposals (dry-run by default); a human must call `POST /proposals/{id}/approve` before it clears an injected failure and verifies the result against Prometheus. Proposals and audit records are in memory. Grafana displays the metrics and bounded diagnosis signals. Local admin endpoints inject development failures; they are not production controls.
 
 ### Current component endpoints
 
@@ -47,6 +53,7 @@ The application is three FastAPI services. The order service calls user and paym
 | Grafana | `http://localhost:3000` | Provisioned overview dashboard |
 | Anomaly detector | `http://localhost:8004` | `/health`, `/anomalies`, `/metrics` |
 | Root-cause analyzer | `http://localhost:8005` | `/health`, `/diagnoses`, `/metrics` |
+| Recovery controller | `http://localhost:8006` | `/health`, `/proposals`, `/proposals/{id}`, `/proposals/{id}/approve`, `/audit`, `/metrics` |
 
 ## 3. Technology stack
 
@@ -76,6 +83,8 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 ├── MASTER_ROADMAP.md                 # This overview and continuation handoff
 ├── PHASE3_PLAN.md                    # Historical Phase 3 design/acceptance plan
 ├── PHASE4_PLAN.md                    # Phase 4 scope and implementation record
+├── PHASE5_PLAN.md                    # Phase 5 guarded recovery design and record
+├── PHASE6_PLAN.md                    # Phase 6 digital twin plan (proposed, uncommitted)
 ├── Dockerfile
 ├── docker-compose.yml                # Local service topology and settings
 ├── requirements.txt                  # Runtime Python dependencies
@@ -85,12 +94,14 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 │   ├── order/main.py                 # Orders and instrumented dependency calls
 │   ├── payment/main.py               # Payment service
 │   ├── anomaly_detector/main.py      # Phase 3 detector
-│   └── root_cause_analyzer/main.py   # Phase 4 read-only RCA
+│   ├── root_cause_analyzer/main.py   # Phase 4 read-only RCA
+│   └── recovery_controller/main.py   # Phase 5 guarded recovery
 ├── monitoring/
 │   ├── prometheus.yml
 │   └── grafana/                      # Provisioning and dashboard JSON
 ├── tests/
 │   ├── test_anomaly_detector.py
+│   ├── test_recovery_controller.py
 │   └── test_root_cause_analyzer.py
 └── sources/                          # Synced reference files; treat as read-only
 ```
@@ -135,9 +146,11 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 
 **Completion bar:** Failure scenarios produce evidence-backed, appropriately uncertain hypotheses; zero traffic and monitoring loss are not called healthy; no recovery is triggered.
 
-### Phase 5 — Guarded recovery controller — PROPOSED, NEXT
+### Phase 5 — Guarded recovery controller — IMPLEMENTED (with known defects, see section 8)
 
-**Goal:** Turn only a small set of strong, approved diagnoses into bounded recovery actions.
+**Delivered:** `services/recovery_controller` with an action registry of three allowlisted calls (`clear_payment_failure`, `clear_user_failure`, `clear_order_failure`, each `POST /admin/failure {"enabled": false}`); seven ordered policy gates (kill switch, healthy inputs, `diagnosed` status, confidence allowlist, cause-to-action mapping, no duplicate active proposal, cooldown); proposal lifecycle with expiry-bound approval; verification window against `up{job=...}`; audit log (last 200); bounded `rc_*` metrics. Defaults: dry-run on, kill switch off, `high` confidence only, 120 s approval expiry, 300 s cooldown, 60 s verify window. State is in memory. Design record: `PHASE5_PLAN.md`.
+
+**Original goal:** Turn only a small set of strong, approved diagnoses into bounded recovery actions.
 
 **Suggested first slice:** A separate recovery controller consumes active diagnosis data and creates a proposed action. Start in dry-run mode. Require explicit human approval for every action. For the demo, prefer a narrowly scoped action such as clearing a known injected-failure state through an allowlisted development adapter. Do not mount the Docker socket or expose arbitrary shell/container commands.
 
@@ -154,9 +167,13 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 
 **Out of scope:** Arbitrary commands, automatic restart of arbitrary containers, autonomous retries/rollbacks, credentials in config, production access.
 
-### Phase 6 — Digital twin and recovery simulation — PROPOSED
+**Acceptance gaps (not yet met):** the audit record does not capture the approver; the registry has no preconditions, timeout or maximum attempts; a failed verification does not block further action beyond the cooldown; `failed` is only reported when the HTTP call fails, never when verification fails.
+
+### Phase 6 — Digital twin and recovery simulation — PLANNED (see `PHASE6_PLAN.md`, decisions D1–D7 confirmed 2026-12-15)
 
 **Goal:** Exercise incident and recovery policies against a safe model before applying them to the live demo.
+
+**Detailed plan:** `PHASE6_PLAN.md` defines slices 6.-1 to 6.6, a TOML scenario format, an 18-scenario catalogue and isolation tests. It proposes extracting pure decision functions, an injectable clock and config objects (slice 6.0) so the twin runs the real detector, analyzer and controller logic, and fixing Phase 5 findings F1–F5 afterwards, each driven by a failing scenario. It needs Python 3.11+ (`tomllib`) and a pinned `requirements-dev.txt`.
 
 **Suggested model:** A small deterministic simulator of the current user → order → payment graph. Represent service availability, latency, error rates, dependency edges, detection delay, recovery action delay, cooldown, and expected postconditions. Keep the model separate from live services and use scenario definitions checked into the project.
 
@@ -236,15 +253,34 @@ This is a future sketch, not current code. The simulator must not reach live act
 
 ## 7. Handoff instructions for the next coding assistant
 
-- Start by reading `AGENTS.md`, this file, `README.md`, `PHASE3_PLAN.md`, and `PHASE4_PLAN.md`.
+- Start by reading `AGENTS.md`, this file, `README.md`, `PHASE5_PLAN.md`, and `PHASE6_PLAN.md`.
 - Treat all files under `sources/` as read-only. They may be refreshed from the ChatGPT project mirror.
-- The current workspace path is `/Users/naurinnizar/.codex/.chatgpt-projects/g-p-6a89660fd36881918a06f2fadc1f5da6`. This is a Codex project mirror, not a Git repository. If moving to a normal folder for Antigravity, make an independent copy; initialize Git in the copy if version history is desired. A Git remote is optional for local Antigravity work.
-- Preserve Phases 1–4. Do not rebuild them just because the next workspace or assistant is new.
-- Before coding, inspect the actual tree and current tests. If working from a copied folder, confirm its path and whether it has a Git remote; do not assume either.
-- The next proposed work is Phase 5. Implement only the first small guarded-recovery slice and its tests; keep dry-run/default-off behavior. Do not add Docker socket access or arbitrary command execution.
-- Run `python3 -m pytest -q` after code changes. The last recorded run had 10 passing tests; update this baseline if tests or behavior change.
+- The workspace is `/Users/naurinnizar/final_year/p5`, a Git repository (branch `main`, remote `origin` at `irfan28nizar/ai-based-self-healing`). `PHASE6_PLAN.md` is not yet committed. Confirm the path and Git state before assuming either.
+- Preserve Phases 1–5. Do not rebuild them just because the next workspace or assistant is new.
+- Before coding, inspect the actual tree and current tests.
+- The next work is Phase 6, starting with slice 6.-1 (setup, CI, F9 fix), then slice 6.0 (behaviour-preserving seams). Keep dry-run/default-off behavior. Do not add Docker socket access or arbitrary command execution, and never let the simulator call live services.
+- Use a Python 3.12 virtual environment with the versions pinned in `requirements.txt`; the system Python is 3.9.6 and local package versions differ from the pins.
+- Run `python3 -m pytest -q` after code changes. The last recorded run had 20 passing tests; update this baseline if tests or behavior change.
 - Mark planned decisions, assumptions, and risks clearly. Update this roadmap and README when a phase is completed.
+
+## 8. Known defects and open work
+
+Confirmed by reading the code (F1 also reproduced with a probe script). Fix these through Phase 6 slice 6.5 unless the owner decides otherwise.
+
+| ID | Defect | Location |
+| --- | --- | --- |
+| F1 | Dry-run creates a new proposal on every 15 s evaluation (gate 6 ignores `dry_run`); proposals dict is unbounded. | `recovery_controller/main.py` gate 6 |
+| F2 | An unapproved `pending` proposal is never expired and blocks new proposals for that action. | `evaluate()` expiry sweep checks only `approved` |
+| F3 | Verification uses `up == 1`, which injected failures never change, so it passes on the first poll. | `ACTION_REGISTRY` postconditions |
+| F4 | Injected failures yield `medium` confidence; the default allowlist is `high`, so the README demo creates no proposal. | analyzer vs `RC_ALLOWED_CONFIDENCE` |
+| F5 | `RC_KILL_SWITCH` is read once at import, so it cannot be flipped without a restart. | module-level constant |
+| F6 | Each service's diagnosis includes hypotheses for every dependency, so a user-service anomaly can lead with "payment-service is failing", and the controller would propose the payment action. | `root_cause_analyzer/main.py` `make_diagnosis` |
+| F7 | A verification timeout is reported `unknown`, never `failed`. | `Controller.execute` |
+| F8 | The task that runs an approved action is not retained and can be garbage-collected. | `approve_proposal` |
+| F9 | Order-service 502 detail echoes the dependency URL, which contains the user ID. | `order/main.py` |
+
+Other open work: no tests for user/order/payment services or the controller HTTP API; no Grafana panels for `rc_*` metrics; no `requirements-dev.txt` or `pytest.ini`; README Phase 5 walkthrough does not work as written (F4).
 
 ### Copy-ready continuation prompt
 
-> Continue the AI-Based Self-Healing System from this workspace. First read `AGENTS.md`, `MASTER_ROADMAP.md`, `README.md`, `PHASE3_PLAN.md`, and `PHASE4_PLAN.md`. Preserve the implemented Phases 1–4 and treat `sources/` as read-only. Inspect the current files and tests before changing anything. The proposed next stage is Phase 5 (guarded recovery), but confirm its acceptance criteria from the roadmap and implement only a small, dry-run-first, allowlisted action with human approval, audit history, cooldown, and kill switch. Never add arbitrary command execution or Docker socket access. Run `python3 -m pytest -q` after changes and report changed files, behavior, test results, and remaining risks. If this workspace is a copied folder, use its actual path and Git state rather than assuming the Codex mirror path.
+> Continue the AI-Based Self-Healing System from this workspace. First read `AGENTS.md`, `MASTER_ROADMAP.md` (especially section 8), `README.md`, `PHASE5_PLAN.md`, and `PHASE6_PLAN.md`. Preserve the implemented Phases 1–5 and treat `sources/` as read-only. Inspect the current files and tests before changing anything. The next stage is Phase 6 (digital twin); start with slice 6.-1 (setup, CI, F9 fix), then slice 6.0, with characterization tests written first and all 20 existing tests unchanged. Never add arbitrary command execution or Docker socket access, and never let the simulator reach live services. Run `python3 -m pytest -q` in a Python 3.12 environment after changes and report changed files, behavior, test results, and remaining risks.

@@ -1,0 +1,345 @@
+# Phase 6 Plan: Digital Twin and Recovery Simulation
+
+**Status:** Scope and decisions D1-D7 confirmed by the owner on 2026-12-15. Implementation not started.
+
+**Progress convention:** a box is ticked (`[x]`) only once that step is implemented,
+its tests pass, and (for slices) its PR is merged. Never tick ahead of the work.
+`[ ]` = not done. Keep this file as the single source of progress for Phase 6.
+
+## 1. Goal
+
+Exercise the detector, analyzer, and recovery controller against a safe,
+deterministic model of the `user -> order -> payment` graph, so that thresholds
+and policies can be tested and compared without touching the live stack.
+
+The twin answers questions the live demo cannot answer repeatably:
+
+- Does a given fault open the expected anomaly, produce the expected diagnosis,
+  and lead to the expected controller decision?
+- How long do detection, diagnosis, proposal, and recovery take?
+- Does the system ever act when it should abstain?
+- What changes if a threshold or policy is edited?
+
+Phase 6 changes no live behaviour. The simulator is a separate package that
+reuses the real decision logic and replaces only the world around it.
+
+## 2. Inputs from the Phase 5 review
+
+A read-through and probe of the Phase 5 code found the following. They matter
+here because the twin should expose each one as a failing scenario before it is
+fixed (see slice 6.5).
+
+| # | Finding | How the twin shows it |
+| --- | --- | --- |
+| F1 | Dry-run creates a new proposal on every 15 s evaluation (gate 6 ignores `dry_run`), and the proposals dict is unbounded. | `dry_run_incident` expects exactly 1 proposal per incident. |
+| F2 | An unapproved `pending` proposal is never expired by the sweep (it only checks `approved`), so it blocks new proposals for that action indefinitely. | `pending_expires` expects a fresh proposal after expiry. |
+| F3 | Verification uses `up{job=...} == 1`, but injected failures keep `/metrics` reachable, so `up` is already 1 and verification passes on the first poll. | `payment_injected_503_cleared` should distinguish "fixed" from "still failing". |
+| F4 | Injected failures never take `up` to 0, so the analyzer gives `medium` confidence while the controller allowlist defaults to `high`. The README demo produces no proposal. | `payment_injected_503` documents the gap as an expected "denied: confidence_medium". |
+| F5 | `RC_KILL_SWITCH` is read once at import, so it cannot take effect "without a restart". | `kill_switch_flip` (runtime flip) expects execution to stop. |
+| F6 | Each service's diagnosis includes dependency hypotheses, so a `user-service` anomaly can lead with "payment-service is failing", and the controller would propose the payment action. | `user_anomaly_wrong_attribution` expects no cross-service action. |
+| F7 | A verification timeout is reported `unknown`, never `failed`, even when Prometheus keeps returning a wrong value. | `verification_timeout_reports_failed`. |
+| F8 | The task that runs an approved action is not retained and can be garbage-collected mid-run. | Unit test; not scenario-visible. |
+| F9 | Order-service 502 detail echoes the dependency URL, which contains the user ID. | Unit test; not scenario-visible. |
+
+## 3. Design principles
+
+- **Reuse, don't re-implement.** The twin runs the real `make_diagnosis`, the
+  detector's state machine, and the controller's policy gates. A twin that
+  re-implements the rules only tests itself.
+- **Deterministic.** Fixed tick, no wall clock, no network, no unseeded
+  randomness. The same scenario file always produces byte-identical output.
+- **Cannot reach live systems.** No HTTP client, no Docker, no Prometheus
+  connection from the simulator. Enforced by test (section 9).
+- **Clearly simulated.** Every output carries `"simulated": true` and a banner.
+  Nothing from the simulator is exported to the live Prometheus.
+- **Abstention is a valid, expected outcome.** A scenario can require "no
+  action" and that counts as a pass.
+- **No new runtime dependencies.** Scenarios use TOML (`tomllib`, stdlib in
+  Python 3.12). Test dependencies go in a new `requirements-dev.txt`, pinned.
+
+## 4. Architecture
+
+```text
+ scenario.toml ──► World model ──► Metric store ──► Signal adapters
+ (topology +        (per-tick        (counters,       (what Prometheus
+  fault timeline)    facts)           windowed math)    would return)
+                                                           │
+                    ┌──────────────────────────────────────┘
+                    ▼
+        real Detector logic ─► real Analyzer logic ─► real Controller policy
+                                                           │
+                              Sim action adapter ◄─────────┘
+                              (applies "clear failure" to the World)
+                                                           │
+                              Recorder ─► Report (timeline, metrics, diff vs baseline)
+```
+
+Virtual time advances in 1-second ticks. Components are evaluated on their own
+real intervals (detector 10 s, analyzer 10 s, controller 15 s, scrape 5 s), so
+interaction delays match the live stack.
+
+## 5. Required seams (slice 6.0, no behaviour change)
+
+The Phase 3-5 code reads the wall clock and module-level environment constants,
+and mixes Prometheus I/O with decision logic. The twin needs four small seams.
+All existing tests must still pass unchanged.
+
+1. **Injectable clock.** Replace direct `datetime.now()` / `asyncio.sleep()` use
+   with a small `Clock` object (`now()`, `async sleep(s)`). Production uses the
+   real clock; the twin uses a virtual clock whose `sleep` advances simulated
+   time and returns immediately. This is needed for the debounce/recovery
+   windows and for the controller's verification loop.
+2. **Signals separated from decisions.**
+   - Detector: split `evaluate()` into `collect_signals()` (PromQL) and a pure
+     `compute_checks(signals, config)`.
+   - Analyzer: `collect_signals()` already exists; make `make_diagnosis` take
+     the clock for its `observed_at` stamps.
+   - Controller: `read_diagnoses`, `query_prometheus`, and `call_action` are
+     already patchable I/O methods and stay as the seam.
+3. **Config objects instead of import-time globals.** Introduce small frozen
+   dataclasses (`DetectorConfig`, `AnalyzerConfig`, `ControllerConfig`) loaded
+   from the environment by default, so one process can run the same scenario
+   under several threshold sets. This also addresses F5.
+4. **Dev dependencies.** Add `requirements-dev.txt` (pytest, pytest-asyncio) and
+   set `asyncio_mode` / `asyncio_default_fixture_loop_scope` in `pytest.ini`.
+
+**Known limitation of this approach:** the twin never executes the PromQL
+strings, so it cannot catch a wrong query. PromQL correctness is still verified
+by the live Compose demo (see decision D1 for the alternative).
+
+## 6. World model
+
+A versioned topology file (`simulator/topologies/self_healing_demo.v1.toml`)
+describes services, dependency edges, call order, and baseline behaviour.
+
+| Element | Modelled behaviour |
+| --- | --- |
+| Services | `user`, `order`, `payment`: availability, injected failure mode (`unavailable` 503, `error` 500, `slow` with delay), `target_down` (container stopped). |
+| Dependency edges | `order -> user` then `order -> payment`, **sequential**: if the user call fails, payment is never called. |
+| Traffic | Constant requests per second to `/orders`, with optional ramps and zero-traffic periods. |
+| Latency | Baseline per service plus injected delay; the order service's 5 s client timeout turns long delays into `timeout` outcomes. |
+| Telemetry | Per-tick request totals, 5xx counts, latency, dependency outcomes, business events. Injected failures return before routing, so they still count as 5xx. |
+| `up` | `1` for injected failures (matches `/metrics` being exempt); `0` only for `target_down`. This is deliberate fidelity to the live system and is what exposes F3/F4. |
+| Monitoring faults | Prometheus unreachable, detector down, analyzer down. |
+
+**Metric store:** cumulative counters sampled at the scrape interval.
+`increase(window)` is last-minus-first sample in the window. Real Prometheus
+extrapolates to the window edges, so counts can differ slightly; scenarios
+assert thresholds crossed and ordering of events, not exact counts, except
+where the margin is large. p95 is taken from a latency distribution per tick
+rather than reconstructing histogram buckets.
+
+**Sim action adapter:** replaces the controller's `call_action`. It applies
+"clear injected failure" to the World. Against a `target_down` service it
+returns a connection failure, as the live call would. Approval is scripted in
+the scenario (`approve_at`), standing in for the human.
+
+## 7. Scenario format
+
+```toml
+name = "payment_injected_503"
+topology = "self_healing_demo.v1"
+duration_seconds = 600
+traffic = { orders_per_second = 2 }
+
+[[faults]]
+at = 60
+service = "payment"
+mode = "unavailable"          # injected; target stays up
+
+[[faults]]
+at = 300
+service = "payment"
+mode = "clear"
+
+[controller]
+dry_run = false
+allowed_confidence = ["high"]
+
+[[approvals]]
+at = 150
+proposal = "first"
+
+[expect]
+anomalies_open = [{ id = "order-service:dependency_failures", within = 60 }]
+leading_cause = { service = "order-service", cause = "payment-service is failing or degraded", confidence = "medium" }
+proposals_created = 0
+denials = ["confidence_medium_not_in_allowlist"]
+```
+
+An `[expect]` block is optional. Without it the scenario only records output.
+Expectations support: anomaly opened/resolved within a time bound, leading
+cause and confidence band, proposal count, denial reasons, action executed or
+not, verification result, and "must not act".
+
+## 8. Scenario catalogue
+
+Expected values below were derived by reading the current code and must be
+confirmed by running each scenario when it is authored. Any mismatch is a
+finding to record, not something to silently adjust.
+
+| Scenario | Fault | Expected outcome under current defaults |
+| --- | --- | --- |
+| `baseline_clean` | None | No anomalies, no diagnoses, no proposals. |
+| `payment_injected_503` | Payment 503, `up=1` | Order and payment 5xx plus order dependency anomalies; `medium` cause "payment-service is failing or degraded"; denied by confidence allowlist (F4). |
+| `payment_injected_500` | Payment 500 | Same as above with 500s. |
+| `payment_target_down` | Payment container stopped, `up=0` | `critical` target anomaly; `high` "payment-service is unavailable"; proposal created; action call fails; result `failed`. |
+| `user_injected_503` | User 503 | Order dependency anomaly; `medium` user-service cause; denied. |
+| `slow_dependency` | Payment slow (3 s) | Latency anomalies; `medium` cause from dependency p95; denied. |
+| `order_only_fault` | Order 503 | Order returns before calling dependencies, so dependency traffic dries up; expect `insufficient evidence` once the 2 m window empties, and no action. |
+| `simultaneous_failures` | User and payment both fail | User call fails first and payment is never called, so only the user-service hypothesis has evidence. Confirms how sequential calls hide a second fault. |
+| `no_traffic_with_fault` | Fault injected, zero requests | No request-based anomaly opens; the report marks this "undetectable", not "healthy". No action. |
+| `transient_blip` | 10 s failure burst | Open question: the 2 m `increase()` window may keep the signal alive past the 20 s debounce. The scenario records the answer. |
+| `prometheus_loss` | Prometheus unreachable | Detector unhealthy; existing anomalies not resolved; analyzer stale; controller unhealthy; no proposals. |
+| `analyzer_loss` | Analyzer down | Controller unhealthy; no proposals. |
+| `recovery_after_clear` | Fault, then cleared | Anomalies resolve after the window slides plus 30 s; verification result recorded. |
+| `dry_run_incident` | Long fault, dry-run on | Exactly one `dry_run` proposal per incident (fails today, F1). |
+| `pending_expires` | Proposal never approved | New proposal after expiry (fails today, F2). |
+| `kill_switch_flip` | Kill switch enabled mid-incident | No execution after the flip (fails until config is runtime, F5). |
+| `user_anomaly_wrong_attribution` | User latency anomaly while payment shows dependency failures | Diagnosis for `user-service` must not lead with a payment cause; no payment action proposed (fails today, F6). |
+| `verification_timeout_reports_failed` | Action call succeeds but the postcondition never holds | Result is `failed`, further action is blocked beyond the cooldown (fails today, F7). |
+
+## 9. Reports and comparison
+
+Each run writes `simulator/out/<scenario>.json` and a Markdown summary:
+
+- **Timeline:** fault time, anomaly open/resolve, diagnosis changes, proposal
+  created/denied (with reason), approval, execution, verification, recovery.
+- **Metrics:** detection delay, diagnosis delay, time to proposal, time to
+  recovery, missed detections, false actions (any action in a `must not act`
+  scenario), abstentions, and uncertainty (`insufficient_evidence` share).
+- **Baseline comparison:** `python -m simulator compare --baseline baselines/v1`
+  re-runs every scenario under the current code/config and prints only the
+  differences. Baselines are checked-in JSON.
+- **Config sweeps:** `--set detector.alert_for_seconds=10` runs the same
+  scenarios under overridden thresholds so tuning is evidence-based.
+
+Output is plain JSON and Markdown. A Grafana dashboard for simulation results
+is deferred (decision D3).
+
+## 10. Isolation guarantees
+
+- `simulator/` is a top-level package, outside `services/`, so the Dockerfile's
+  `COPY services` never ships it.
+- It imports decision logic but never constructs an `httpx.AsyncClient`, never
+  reads service URLs, and never calls an `/admin` or `/proposals` endpoint.
+- **Test:** run every scenario with `socket.socket.connect` and
+  `httpx.AsyncClient.request` patched to raise; any attempt fails the test.
+- **Test:** assert that all report files contain `"simulated": true`.
+- The sim action adapter can only mutate the in-memory World.
+
+## 11. Work slices
+
+**Workflow (decision D7):** one branch and one pull request per slice, named
+`phase6/<slice>` (for example `phase6/6.0-seams`). A slice is complete only when
+`python3 -m pytest -q` is green locally and in CI, the PR is merged to `main`,
+and a short note is appended under "Slice notes" below. Tick boxes only then.
+
+- [ ] **6.-1 Setup and F9 hotfix** (branch `phase6/6.-1-setup`)
+  - [ ] Python 3.12 virtual environment on the versions pinned in `requirements.txt`; document setup in the README.
+  - [ ] `requirements-dev.txt` (pytest, pytest-asyncio, pinned) and `pytest.ini` with `asyncio_mode` and `asyncio_default_fixture_loop_scope`.
+  - [ ] Minimal GitHub Actions workflow running the test suite on push and PR (decision D6).
+  - [ ] Commit `PHASE6_PLAN.md` and the updated `MASTER_ROADMAP.md` (done as the first commit before this branch).
+  - [ ] F9 fix: remove the dependency URL from the order-service 502 detail, with a unit test.
+  - [ ] Baseline: 20 existing tests green locally (3.12) and in CI.
+- [ ] **6.0 Seams** (branch `phase6/6.0-seams`)
+  - [ ] Characterization tests for current detector, analyzer and controller behaviour, written before any refactor.
+  - [ ] Injectable `Clock` (`now()`, `async sleep(s)`); production uses the real clock.
+  - [ ] Detector split into `collect_signals()` and pure `compute_checks(signals, config)`.
+  - [ ] Analyzer `make_diagnosis` takes the clock for `observed_at`.
+  - [ ] Frozen `DetectorConfig`, `AnalyzerConfig`, `ControllerConfig` loaded from the environment by default.
+  - [ ] All 20 existing tests pass unchanged.
+- [ ] **6.1 World model and metric store** (branch `phase6/6.1-world`)
+  - [ ] Versioned topology loader (`simulator/topologies/self_healing_demo.v1.toml`).
+  - [ ] 1-second tick engine with sequential `order -> user -> payment` calls.
+  - [ ] Cumulative counters sampled at the scrape interval; windowed `increase()` and p95.
+  - [ ] `up` semantics: 1 for injected failures, 0 only for `target_down`.
+  - [ ] Unit tests against hand-computed values.
+- [ ] **6.2 Harness** (branch `phase6/6.2-harness`)
+  - [ ] Real detector, analyzer and controller wired to the world through sim adapters on the virtual clock.
+  - [ ] Sim action adapter mutates only the in-memory world; scripted `approve_at` stands in for the human.
+  - [ ] `baseline_clean` runs end to end.
+  - [ ] `payment_injected_503` runs end to end.
+- [ ] **6.3 Scenarios and expectations** (branch `phase6/6.3-scenarios`)
+  - [ ] TOML scenario loader.
+  - [ ] `[expect]` engine (anomaly timing, leading cause and confidence, proposal count, denial reasons, action executed or not, verification result, must-not-act).
+  - [ ] All 18 catalogue scenarios authored (section 8).
+  - [ ] Every mismatch with the expected column recorded as a finding, not adjusted away.
+- [ ] **6.4 Reports, baselines, isolation** (branch `phase6/6.4-reports`)
+  - [ ] JSON and Markdown reports with timeline and metrics, every output labelled `"simulated": true`.
+  - [ ] Checked-in baseline (`baselines/v1`) and `python -m simulator compare`.
+  - [ ] `--set` threshold sweeps.
+  - [ ] Determinism test: two runs byte-identical.
+  - [ ] Isolation test: `socket.socket.connect` and `httpx.AsyncClient.request` patched to raise across every scenario.
+- [ ] **6.5 Fix what the twin found** (branch per fix, `phase6/6.5-fN`)
+  - [ ] F1 dry-run proposal duplication and unbounded growth.
+  - [ ] F2 pending proposals never expire.
+  - [ ] F3 verification passes on first poll (needs an application-level postcondition).
+  - [ ] F4 confidence mismatch (decide: change analyzer, allowlist, or demo; record the decision).
+  - [ ] F5 runtime-changeable kill switch.
+  - [ ] F6 cross-service attribution.
+  - [ ] F7 verification failure reported as `failed`.
+  - [ ] F8 retain the execution task.
+  - [ ] Baseline updated deliberately after each fix; roadmap and README updated.
+- [ ] **6.6 (optional) Calibration** (branch `phase6/6.6-calibration`)
+  - [ ] Record real Prometheus values from one live Compose run of `payment_injected_503`.
+  - [ ] Twin counts fall within a stated tolerance, or the gap is documented.
+
+### Slice notes
+
+_Appended as slices complete._
+
+## 12. Decisions (confirmed 2026-12-15)
+
+| ID | Question | Decision |
+| --- | --- | --- |
+| D1 | Seam at decision logic or at `query()`? | Extract pure functions. |
+| D2 | Fix Phase 5 findings before or after the twin? | After, in slice 6.5, each driven by a failing scenario. F9 is fixed early in 6.-1. |
+| D3 | Simulation dashboard in Grafana? | Deferred. Reports first. |
+| D4 | Tick size? | 1 second. |
+| D5 | Scenario format? | TOML. |
+| D6 | CI now or in Phase 8? | A minimal test-only GitHub Actions workflow now (6.-1). Linting, scanning and image builds stay in Phase 8. |
+| D7 | Branching? | One branch and PR per slice; `main` stays green. |
+
+## 13. Acceptance criteria
+
+Tick only when verified, not when planned.
+
+- [ ] Scenarios are repeatable: two runs with the same input produce identical output.
+- [ ] The simulator cannot call live service, admin, Prometheus, or recovery endpoints (isolation tests pass).
+- [ ] High-risk or ambiguous scenarios (`insufficient_evidence`, monitoring loss, simultaneous failures, no traffic) never execute an action.
+- [ ] A scenario lacking evidence ends in "unknown / no action", never "healthy".
+- [ ] Changing a threshold or policy can be compared against the baseline scenario set with a readable diff.
+- [ ] The report states detection/recovery times, false actions, missed detections, and uncertainty.
+- [ ] All simulated output is labelled simulated.
+- [ ] Phases 1-5 behaviour is unchanged by slice 6.0 (existing tests green, characterization tests added).
+- [ ] F1-F9 are each fixed or have a recorded, accepted exception.
+
+## 14. Out of scope
+
+- A full Docker or production-traffic replica.
+- A self-modifying or learning twin.
+- Any live call from the simulator, or writing simulated metrics to live Prometheus.
+- ML models or threshold auto-tuning (Phase 7, and only after evaluation sets exist).
+- Authentication, persistence, durable audit storage (Phases 7-8).
+
+## 15. Risks
+
+- **Fidelity drift.** The twin can diverge from real Prometheus semantics
+  (extrapolation, scrape jitter). Mitigated by asserting thresholds and order,
+  not exact counts, and by optional calibration (6.6).
+- **Async plus virtual time.** The controller's verify loop uses `asyncio.sleep`.
+  Mitigated by running everything on one event loop with a sim `sleep` that
+  advances the engine and returns at once.
+- **Refactor risk in slice 6.0.** Mitigated by characterization tests written
+  before the refactor.
+- **Twin-says-pass false confidence.** A passing twin does not prove the live
+  PromQL is right. Keep the live Compose demo in the checklist.
+
+## 16. Exit criteria for Phase 7
+
+Phase 6 is ready to feed Phase 7 (incident history and evaluated intelligence)
+when the scenario set is stable, every scenario has an expected outcome that
+passes or has a recorded, understood exception, and a baseline exists. Those
+scenarios then become the first fixed evaluation set for measuring any change
+to diagnosis quality.
