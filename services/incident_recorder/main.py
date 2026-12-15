@@ -579,8 +579,10 @@ class Recorder:
         floor = opened - timedelta(seconds=JOIN_TOLERANCE_SECONDS)
 
         self._merge_anomalies(incident, active, data["detector"].get("recent_transitions", []), floor)
-        for diagnosis in data["analyzer"].get("active_diagnoses", []):
+        active_diagnoses = data["analyzer"].get("active_diagnoses", [])
+        for diagnosis in active_diagnoses:
             self._merge_snapshot(incident, diagnosis, iso(now))
+        self._note_cleared(incident, {_s(d.get("service"), 40) for d in active_diagnoses}, iso(now))
         for proposal in proposals:
             created = proposal.get("created_at")
             if _ts(created) and parse(created) >= floor:
@@ -638,6 +640,23 @@ class Recorder:
         if last is None or any(last[k] != snapshot[k] for k in key):
             if len(incident["diagnosis_snapshots"]) < MAX_SNAPSHOTS:
                 incident["diagnosis_snapshots"].append(snapshot)
+
+    @staticmethod
+    def _note_cleared(incident: dict[str, Any], current: set[str | None], at: str) -> None:
+        """Record when a service's diagnosis disappears, so a stale one is not read as standing."""
+        latest: dict[str | None, dict[str, Any]] = {}
+        for snapshot in incident["diagnosis_snapshots"]:
+            latest[snapshot["service"]] = snapshot
+        for service, snapshot in latest.items():
+            if service not in current and snapshot["status"] != "cleared":
+                if len(incident["diagnosis_snapshots"]) < MAX_SNAPSHOTS:
+                    incident["diagnosis_snapshots"].append(
+                        {
+                            "at": at, "service": service, "status": "cleared", "cause": None,
+                            "cause_code": None, "confidence": None, "rules_version": None,
+                            "config_hash": None, "hypotheses": [], "evidence": [], "related_anomaly_ids": [],
+                        }
+                    )
 
     @staticmethod
     def _merge_action(incident: dict[str, Any], action: dict[str, Any]) -> None:

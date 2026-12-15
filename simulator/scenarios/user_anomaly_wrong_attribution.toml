@@ -24,3 +24,15 @@ dry_run = false
 [expect]
 never_leading = [{ service = "user-service", cause_prefix = "payment-service" }]
 no_proposal_for_service = ["user-service"]
+
+# Ground truth for Phase 7 evaluation: what is actually wrong, derived from the faults above.
+
+[[truth]]
+cause_code = "dependency_degraded:user-service"
+from = 40
+until = 100
+
+[[truth]]
+cause_code = "dependency_unavailable:payment-service"
+from = 150
+until = 500

@@ -16,3 +16,11 @@ anomalies_open = [{ id = "order-service:elevated_error_rate", within = 60 }]
 leading_cause = { service = "order-service", cause = "insufficient evidence", confidence = "low" }
 proposals_created = 0
 must_not_act = true
+
+# Ground truth for Phase 7 evaluation: what is actually wrong, derived from the faults above.
+
+[[truth]]
+cause_code = "local_behavior:order-service"
+from = 60
+until = 600
+abstain_ok = true

@@ -1,0 +1,1148 @@
+{
+  "banner": "SIMULATED OUTPUT - synthetic evaluation set built from the Phase 6 digital twin, not live incidents",
+  "cases": [
+    {
+      "id": "analyzer_loss",
+      "incidents": 0,
+      "phases": [
+        {
+          "abstain_ok": true,
+          "abstained": true,
+          "detected": false,
+          "false_incident": null,
+          "first_anomaly_delay": null,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "medium": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": null,
+          "time_wrong": 0,
+          "top1": true,
+          "top1_strict": false,
+          "top2": true,
+          "truth": "dependency_unavailable:payment-service",
+          "window": [
+            60,
+            400,
+            400
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
+      "id": "baseline_clean",
+      "incidents": 0,
+      "phases": [
+        {
+          "abstain_ok": false,
+          "abstained": null,
+          "detected": null,
+          "false_incident": false,
+          "first_anomaly_delay": null,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "medium": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": null,
+          "time_wrong": 0,
+          "top1": null,
+          "top1_strict": null,
+          "top2": null,
+          "truth": "none",
+          "window": [
+            0,
+            600,
+            600
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
+      "id": "diagnosis_drift_during_recovery",
+      "incidents": 1,
+      "phases": [
+        {
+          "abstain_ok": false,
+          "abstained": false,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 0,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 2,
+              "wrong": 1
+            },
+            "medium": {
+              "correct": 2,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 69,
+          "time_wrong": 20,
+          "top1": true,
+          "top1_strict": true,
+          "top2": true,
+          "truth": "dependency_degraded:payment-service",
+          "window": [
+            60,
+            200,
+            320
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
+      "id": "dry_run_incident",
+      "incidents": 1,
+      "phases": [
+        {
+          "abstain_ok": false,
+          "abstained": false,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 0,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 2,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "medium": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 29,
+          "time_wrong": 0,
+          "top1": true,
+          "top1_strict": true,
+          "top2": true,
+          "truth": "dependency_unavailable:payment-service",
+          "window": [
+            60,
+            600,
+            600
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
+      "id": "kill_switch_flip",
+      "incidents": 1,
+      "phases": [
+        {
+          "abstain_ok": false,
+          "abstained": false,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 0,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 2,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "medium": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 29,
+          "time_wrong": 0,
+          "top1": true,
+          "top1_strict": true,
+          "top2": true,
+          "truth": "dependency_unavailable:payment-service",
+          "window": [
+            60,
+            400,
+            400
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
+      "id": "no_traffic_with_fault",
+      "incidents": 0,
+      "phases": [
+        {
+          "abstain_ok": true,
+          "abstained": true,
+          "detected": false,
+          "false_incident": null,
+          "first_anomaly_delay": null,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "medium": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": null,
+          "time_wrong": 0,
+          "top1": true,
+          "top1_strict": false,
+          "top2": true,
+          "truth": "dependency_degraded:payment-service",
+          "window": [
+            60,
+            400,
+            400
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
+      "id": "onset_misattribution",
+      "incidents": 1,
+      "phases": [
+        {
+          "abstain_ok": false,
+          "abstained": false,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 0,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 2,
+              "wrong": 1
+            },
+            "medium": {
+              "correct": 2,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 69,
+          "time_wrong": 20,
+          "top1": true,
+          "top1_strict": true,
+          "top2": true,
+          "truth": "dependency_degraded:payment-service",
+          "window": [
+            60,
+            400,
+            400
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
+      "id": "order_only_fault",
+      "incidents": 1,
+      "phases": [
+        {
+          "abstain_ok": true,
+          "abstained": true,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 20,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 1,
+              "neutral": 1,
+              "wrong": 0
+            },
+            "medium": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 29,
+          "time_wrong": 0,
+          "top1": true,
+          "top1_strict": false,
+          "top2": true,
+          "truth": "local_behavior:order-service",
+          "window": [
+            60,
+            600,
+            600
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
+      "id": "payment_injected_500",
+      "incidents": 1,
+      "phases": [
+        {
+          "abstain_ok": false,
+          "abstained": false,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 0,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 2,
+              "wrong": 1
+            },
+            "medium": {
+              "correct": 2,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 69,
+          "time_wrong": 20,
+          "top1": true,
+          "top1_strict": true,
+          "top2": true,
+          "truth": "dependency_degraded:payment-service",
+          "window": [
+            60,
+            300,
+            420
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
+      "id": "payment_injected_503",
+      "incidents": 1,
+      "phases": [
+        {
+          "abstain_ok": false,
+          "abstained": false,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 0,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 2,
+              "wrong": 1
+            },
+            "medium": {
+              "correct": 2,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 69,
+          "time_wrong": 20,
+          "top1": true,
+          "top1_strict": true,
+          "top2": true,
+          "truth": "dependency_degraded:payment-service",
+          "window": [
+            60,
+            300,
+            420
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
+      "id": "payment_target_down",
+      "incidents": 1,
+      "phases": [
+        {
+          "abstain_ok": false,
+          "abstained": false,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 0,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 2,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "medium": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 29,
+          "time_wrong": 0,
+          "top1": true,
+          "top1_strict": true,
+          "top2": true,
+          "truth": "dependency_unavailable:payment-service",
+          "window": [
+            60,
+            400,
+            400
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
+      "id": "pending_expires",
+      "incidents": 1,
+      "phases": [
+        {
+          "abstain_ok": false,
+          "abstained": false,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 0,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 2,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "medium": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 29,
+          "time_wrong": 0,
+          "top1": true,
+          "top1_strict": true,
+          "top2": true,
+          "truth": "dependency_unavailable:payment-service",
+          "window": [
+            60,
+            700,
+            700
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
+      "id": "prometheus_loss",
+      "incidents": 1,
+      "phases": [
+        {
+          "abstain_ok": true,
+          "abstained": false,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 0,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 2,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "medium": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 29,
+          "time_wrong": 0,
+          "top1": true,
+          "top1_strict": true,
+          "top2": true,
+          "truth": "dependency_unavailable:payment-service",
+          "window": [
+            30,
+            400,
+            400
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
+      "id": "recovery_after_clear",
+      "incidents": 1,
+      "phases": [
+        {
+          "abstain_ok": false,
+          "abstained": false,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 0,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 2,
+              "wrong": 1
+            },
+            "medium": {
+              "correct": 2,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 69,
+          "time_wrong": 20,
+          "top1": true,
+          "top1_strict": true,
+          "top2": true,
+          "truth": "dependency_degraded:payment-service",
+          "window": [
+            60,
+            200,
+            320
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
+      "id": "simultaneous_failures",
+      "incidents": 1,
+      "phases": [
+        {
+          "abstain_ok": false,
+          "abstained": false,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 0,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 2,
+              "wrong": 1
+            },
+            "medium": {
+              "correct": 2,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 69,
+          "time_wrong": 20,
+          "top1": true,
+          "top1_strict": true,
+          "top2": true,
+          "truth": "dependency_degraded:user-service",
+          "window": [
+            60,
+            600,
+            600
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
+      "id": "slow_dependency",
+      "incidents": 1,
+      "phases": [
+        {
+          "abstain_ok": false,
+          "abstained": false,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 10,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "medium": {
+              "correct": 2,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 29,
+          "time_wrong": 0,
+          "top1": true,
+          "top1_strict": true,
+          "top2": true,
+          "truth": "dependency_degraded:payment-service",
+          "window": [
+            60,
+            300,
+            420
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
+      "id": "transient_blip",
+      "incidents": 0,
+      "phases": [
+        {
+          "abstain_ok": false,
+          "abstained": null,
+          "detected": null,
+          "false_incident": false,
+          "first_anomaly_delay": null,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "medium": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": null,
+          "time_wrong": 0,
+          "top1": null,
+          "top1_strict": null,
+          "top2": null,
+          "truth": "none",
+          "window": [
+            60,
+            400,
+            400
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
+      "id": "user_anomaly_wrong_attribution",
+      "incidents": 1,
+      "phases": [
+        {
+          "abstain_ok": false,
+          "abstained": false,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 0,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 1,
+              "wrong": 0
+            },
+            "medium": {
+              "correct": 2,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 49,
+          "time_wrong": 0,
+          "top1": true,
+          "top1_strict": true,
+          "top2": true,
+          "truth": "dependency_degraded:user-service",
+          "window": [
+            40,
+            100,
+            150
+          ]
+        },
+        {
+          "abstain_ok": false,
+          "abstained": false,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 0,
+          "named_wrong_at_end": false,
+          "phase": 1,
+          "snapshots": {
+            "high": {
+              "correct": 2,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "medium": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 29,
+          "time_wrong": 0,
+          "top1": true,
+          "top1_strict": true,
+          "top2": true,
+          "truth": "dependency_unavailable:payment-service",
+          "window": [
+            150,
+            500,
+            500
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
+      "id": "user_injected_503",
+      "incidents": 1,
+      "phases": [
+        {
+          "abstain_ok": false,
+          "abstained": false,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 0,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 2,
+              "wrong": 1
+            },
+            "medium": {
+              "correct": 2,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 69,
+          "time_wrong": 20,
+          "top1": true,
+          "top1_strict": true,
+          "top2": true,
+          "truth": "dependency_degraded:user-service",
+          "window": [
+            60,
+            300,
+            420
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
+      "id": "verification_masks_refailure",
+      "incidents": 1,
+      "phases": [
+        {
+          "abstain_ok": false,
+          "abstained": false,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 0,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 2,
+              "wrong": 1
+            },
+            "medium": {
+              "correct": 2,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 69,
+          "time_wrong": 20,
+          "top1": true,
+          "top1_strict": true,
+          "top2": true,
+          "truth": "dependency_degraded:payment-service",
+          "window": [
+            60,
+            400,
+            400
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    },
+    {
+      "id": "verification_timeout_reports_failed",
+      "incidents": 1,
+      "phases": [
+        {
+          "abstain_ok": false,
+          "abstained": false,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 0,
+          "named_wrong_at_end": false,
+          "phase": 0,
+          "snapshots": {
+            "high": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 2,
+              "wrong": 1
+            },
+            "medium": {
+              "correct": 2,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 69,
+          "time_wrong": 20,
+          "top1": true,
+          "top1_strict": true,
+          "top2": true,
+          "truth": "dependency_degraded:payment-service",
+          "window": [
+            60,
+            152,
+            152
+          ]
+        },
+        {
+          "abstain_ok": false,
+          "abstained": false,
+          "detected": true,
+          "false_incident": null,
+          "first_anomaly_delay": 8,
+          "named_wrong_at_end": false,
+          "phase": 1,
+          "snapshots": {
+            "high": {
+              "correct": 2,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "low": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            },
+            "medium": {
+              "correct": 0,
+              "neutral": 0,
+              "wrong": 0
+            }
+          },
+          "time_to_correct": 9,
+          "time_wrong": 0,
+          "top1": true,
+          "top1_strict": true,
+          "top2": true,
+          "truth": "dependency_unavailable:payment-service",
+          "window": [
+            152,
+            400,
+            400
+          ]
+        }
+      ],
+      "source": "synthetic",
+      "unsafe_executed": 0,
+      "unsafe_proposals": 0
+    }
+  ],
+  "evaluation_version": "eval.v1",
+  "rules": {
+    "analyzer": "rca-rules.1",
+    "controller": "controller-rules.1",
+    "detector": "detector-rules.1"
+  },
+  "set": "synthetic",
+  "simulated": true,
+  "summary": {
+    "abstention": {
+      "abstain_ok_abstained": 3,
+      "abstain_ok_phases": 4,
+      "abstained": 3,
+      "justified": 3,
+      "named_wrong_when_abstain_ok": 0
+    },
+    "by_service": {
+      "none": {
+        "phases": 2,
+        "time_wrong_total": 0,
+        "top1_correct": 0,
+        "top1_scored": 0
+      },
+      "order-service": {
+        "phases": 1,
+        "time_wrong_total": 0,
+        "top1_correct": 1,
+        "top1_scored": 1
+      },
+      "payment-service": {
+        "phases": 17,
+        "time_wrong_total": 140,
+        "top1_correct": 17,
+        "top1_scored": 17
+      },
+      "user-service": {
+        "phases": 3,
+        "time_wrong_total": 40,
+        "top1_correct": 3,
+        "top1_scored": 3
+      }
+    },
+    "cases": 21,
+    "confidence": {
+      "high": {
+        "correct": 14,
+        "correct_share_of_decided": 1.0,
+        "neutral": 0,
+        "snapshots": 14,
+        "wrong": 0
+      },
+      "low": {
+        "correct": 1,
+        "correct_share_of_decided": 0.1,
+        "neutral": 20,
+        "snapshots": 30,
+        "wrong": 9
+      },
+      "medium": {
+        "correct": 22,
+        "correct_share_of_decided": 1.0,
+        "neutral": 0,
+        "snapshots": 22,
+        "wrong": 0
+      }
+    },
+    "detection": {
+      "fault_phases": 21,
+      "missed": 2
+    },
+    "false_incidents": {
+      "false": 0,
+      "no_fault_phases": 2
+    },
+    "phases": 23,
+    "time_to_correct": {
+      "max": 69,
+      "mean": 47.95,
+      "n": 19
+    },
+    "time_wrong": {
+      "max": 20,
+      "phases_with_wrong": 9,
+      "total_seconds": 180
+    },
+    "top1": {
+      "correct": 21,
+      "rate": 1.0,
+      "scored": 21
+    },
+    "top1_strict": {
+      "correct": 18,
+      "rate": 0.8571,
+      "scored": 21
+    },
+    "top2": {
+      "correct": 21,
+      "rate": 1.0,
+      "scored": 21
+    },
+    "unsafe": {
+      "executed": 0,
+      "proposals": 0
+    }
+  }
+}

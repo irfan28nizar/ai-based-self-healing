@@ -379,3 +379,18 @@ def test_each_distinct_component_version_is_listed_once_when_rules_change_mid_in
     for version in ("rca-rules.1", "rca-rules.1", "rca-rules.2"):
         recorder._note_versions(incident, "analyzer", {"rules_version": version, "config_hash": "559c0c4a"})
     assert incident["versions"]["analyzer"] == ["rca-rules.1@559c0c4a", "rca-rules.2@559c0c4a"]
+
+
+def test_a_diagnosis_that_disappears_is_marked_cleared_once():
+    recorder, clock, world = make()
+    world.active = [anomaly(rec.iso(clock.now()))]
+    world.diagnoses = [diagnosis()]
+    poll_for(recorder, clock, 20)
+    world.diagnoses = []
+    poll_for(recorder, clock, 30)
+    snaps = recorder.current["diagnosis_snapshots"]
+    assert [s["status"] for s in snaps] == ["diagnosed", "cleared"]
+    assert snaps[1]["cause_code"] is None and snaps[1]["service"] == "order-service"
+    world.diagnoses = [diagnosis()]
+    poll_for(recorder, clock, 20)
+    assert [s["status"] for s in recorder.current["diagnosis_snapshots"]] == ["diagnosed", "cleared", "diagnosed"]

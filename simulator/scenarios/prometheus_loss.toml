@@ -19,3 +19,11 @@ dry_run = false
 anomalies_still_active = ["payment-service:target_unavailable"]
 final_health = { detector = false, analyzer = false, controller = false }
 no_proposals_after = 130
+
+# Ground truth for Phase 7 evaluation: what is actually wrong, derived from the faults above.
+
+[[truth]]
+cause_code = "dependency_unavailable:payment-service"
+from = 30
+until = 400
+abstain_ok = true
