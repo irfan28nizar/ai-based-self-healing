@@ -152,6 +152,7 @@ Each scenario in `simulator/scenarios/*.toml` has an `[expect]` block; a scenari
 - An incident opens when an anomaly becomes active. It closes after 60 s with no active anomaly and no pending, approved or executing proposal. It has an `outcome`: `self_resolved`, `resolved_after_action`, `action_failed` (an executed action that did not verify), `unresolved_at_close` (open longer than six hours) or `monitoring_lost` (a source was unreadable for five minutes).
 - A record (`incident.v1`) holds anomalies, a diagnosis snapshot whenever the leading hypothesis changes, controller actions with the claimed approver and verification evidence, policy decisions and monitoring gaps. Free-text explanations are not stored.
 - If a source is unreachable or reports itself unhealthy, the recorder never opens or closes an incident on that data: `/health` returns `503` and the gap is written on the open incident.
+- Every anomaly, diagnosis and proposal carries `rules_version` and `config_hash` (also in each component's `/health`), and each diagnosis hypothesis has a stable `cause_code` (for example `dependency_degraded:payment-service`) beside the display text. A record lists the versions that were in force during the incident. Bump `RULES_VERSION` in a component whenever its decision logic changes.
 - Retention: 500 incidents or 30 days, whichever limit is reached first; open incidents are kept.
 
 ```bash
