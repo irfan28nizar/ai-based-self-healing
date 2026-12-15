@@ -2,8 +2,6 @@ name = "dry_run_incident"
 description = "A long incident with dry-run on. There should be exactly one dry_run proposal per incident (F1: today every 15 s evaluation creates another)."
 duration_seconds = 600
 traffic = { orders_per_second = 2 }
-known_failure = "F1"
-finding = "Dry-run proposals are re-created on every controller evaluation because the duplicate gate ignores dry_run status; the proposals dict grows without bound."
 
 [[faults]]
 at = 60
