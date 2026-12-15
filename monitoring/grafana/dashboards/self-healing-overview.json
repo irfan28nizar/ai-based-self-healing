@@ -119,6 +119,116 @@
       "title": "Numeric evidence signals",
       "description": "For full explanations, thresholds, PromQL, and missing-data notes, open http://localhost:8005/diagnoses.",
       "type": "table"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0, "max": 1, "color": {"mode": "thresholds"}, "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": 0}, {"color": "green", "value": 1}]}, "mappings": [{"type": "value", "options": {"0": {"color": "red", "index": 0, "text": "UNHEALTHY"}, "1": {"color": "green", "index": 1, "text": "HEALTHY"}}}]}, "overrides": []},
+      "gridPos": {"h": 4, "w": 6, "x": 0, "y": 45},
+      "id": 11,
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "orientation": "horizontal", "textMode": "value_and_name", "colorMode": "background", "graphMode": "none", "justifyMode": "center"},
+      "targets": [{"expr": "rc_controller_healthy", "legendFormat": "Analyzer reachable", "refId": "A"}],
+      "title": "Recovery controller",
+      "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0, "max": 1, "color": {"mode": "thresholds"}, "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": 0}, {"color": "green", "value": 1}]}, "mappings": [{"type": "value", "options": {"0": {"color": "orange", "index": 0, "text": "LIVE (can execute after approval)"}, "1": {"color": "green", "index": 1, "text": "DRY RUN"}}}]}, "overrides": []},
+      "gridPos": {"h": 4, "w": 6, "x": 6, "y": 45},
+      "id": 12,
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "orientation": "horizontal", "textMode": "value_and_name", "colorMode": "background", "graphMode": "none", "justifyMode": "center"},
+      "targets": [{"expr": "rc_dry_run_active", "legendFormat": "Dry run", "refId": "A"}],
+      "title": "Controller mode",
+      "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0, "max": 1, "color": {"mode": "thresholds"}, "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": 0}, {"color": "green", "value": 1}]}, "mappings": [{"type": "value", "options": {"0": {"color": "green", "index": 0, "text": "OFF"}, "1": {"color": "orange", "index": 1, "text": "ENGAGED (nothing executes)"}}}]}, "overrides": []},
+      "gridPos": {"h": 4, "w": 6, "x": 12, "y": 45},
+      "id": 13,
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "orientation": "horizontal", "textMode": "value_and_name", "colorMode": "background", "graphMode": "none", "justifyMode": "center"},
+      "targets": [{"expr": "rc_kill_switch_active", "legendFormat": "Kill switch", "refId": "A"}],
+      "title": "Kill switch",
+      "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0, "max": 1, "color": {"mode": "thresholds"}, "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": 0}, {"color": "green", "value": 1}]}, "mappings": [{"type": "value", "options": {"0": {"color": "red", "index": 0, "text": "UNHEALTHY"}, "1": {"color": "green", "index": 1, "text": "HEALTHY"}}}]}, "overrides": []},
+      "gridPos": {"h": 4, "w": 6, "x": 18, "y": 45},
+      "id": 14,
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "orientation": "horizontal", "textMode": "value_and_name", "colorMode": "background", "graphMode": "none", "justifyMode": "center"},
+      "targets": [{"expr": "rec_recorder_healthy", "legendFormat": "All three sources readable", "refId": "A"}],
+      "title": "Incident recorder",
+      "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "color": {"mode": "palette-classic"}}, "overrides": []},
+      "gridPos": {"h": 8, "w": 6, "x": 0, "y": 49},
+      "id": 15,
+      "options": {"showHeader": true, "sortBy": [{"displayName": "Value", "desc": true}]},
+      "targets": [{"expr": "rc_action_held == 1", "format": "table", "instant": true, "refId": "A"}],
+      "title": "Held actions (failed verification; release or wait for the incident to end)",
+      "type": "table"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "color": {"mode": "palette-classic"}}, "overrides": []},
+      "gridPos": {"h": 8, "w": 6, "x": 6, "y": 49},
+      "id": 16,
+      "options": {"showHeader": true, "sortBy": [{"displayName": "Value", "desc": true}]},
+      "targets": [{"expr": "sum by (service, action) (increase(rc_proposals_created_total[15m])) > 0", "format": "table", "instant": true, "refId": "A"}],
+      "title": "Proposals created (last 15m)",
+      "type": "table"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "color": {"mode": "palette-classic"}}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 49},
+      "id": 17,
+      "options": {"showHeader": true, "sortBy": [{"displayName": "Value", "desc": true}]},
+      "targets": [{"expr": "sum by (service, reason) (increase(rc_proposals_denied_total[15m])) > 0", "format": "table", "instant": true, "refId": "A"}],
+      "title": "Proposals denied by reason (last 15m)",
+      "type": "table"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "color": {"mode": "palette-classic"}}, "overrides": []},
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 57},
+      "id": 18,
+      "options": {"showHeader": true, "sortBy": [{"displayName": "Value", "desc": true}]},
+      "targets": [{"expr": "sum by (service, action, result) (increase(rc_actions_total[15m])) > 0", "format": "table", "instant": true, "refId": "A"}],
+      "title": "Actions by verification result (last 15m)",
+      "type": "table"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0, "max": 1, "color": {"mode": "thresholds"}, "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": 0}, {"color": "green", "value": 1}]}, "mappings": [{"type": "value", "options": {"0": {"color": "green", "index": 0, "text": "NONE"}, "1": {"color": "orange", "index": 1, "text": "OPEN"}}}]}, "overrides": []},
+      "gridPos": {"h": 4, "w": 4, "x": 8, "y": 57},
+      "id": 19,
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "orientation": "horizontal", "textMode": "value_and_name", "colorMode": "background", "graphMode": "none", "justifyMode": "center"},
+      "targets": [{"expr": "rec_incident_open", "legendFormat": "Incident", "refId": "A"}],
+      "title": "Incident open",
+      "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0, "max": 1, "color": {"mode": "thresholds"}, "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": 0}, {"color": "green", "value": 1}]}, "mappings": [{"type": "value", "options": {"0": {"color": "red", "index": 0, "text": "UNREADABLE"}, "1": {"color": "green", "index": 1, "text": "READABLE"}}}]}, "overrides": []},
+      "gridPos": {"h": 8, "w": 4, "x": 12, "y": 57},
+      "id": 20,
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "orientation": "horizontal", "textMode": "value_and_name", "colorMode": "background", "graphMode": "none", "justifyMode": "center"},
+      "targets": [{"expr": "rec_source_up", "legendFormat": "{{source}}", "refId": "A"}],
+      "title": "Recorder sources",
+      "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "color": {"mode": "palette-classic"}}, "overrides": []},
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 57},
+      "id": 21,
+      "options": {"showHeader": true, "sortBy": [{"displayName": "Value", "desc": true}]},
+      "targets": [{"expr": "sum by (outcome) (increase(rec_incidents_closed_total[24h])) > 0", "format": "table", "instant": true, "refId": "A"}],
+      "title": "Incidents closed by outcome (last 24h)",
+      "type": "table"
     }
   ],
   "refresh": "5s",

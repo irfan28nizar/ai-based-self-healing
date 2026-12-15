@@ -394,3 +394,26 @@ def test_a_diagnosis_that_disappears_is_marked_cleared_once():
     world.diagnoses = [diagnosis()]
     poll_for(recorder, clock, 20)
     assert [s["status"] for s in recorder.current["diagnosis_snapshots"]] == ["diagnosed", "cleared", "diagnosed"]
+
+
+def test_open_incident_gauge_follows_the_incident_lifecycle():
+    recorder, clock, world = make()
+    assert rec.REC_OPEN._value.get() == 0
+    world.active = [anomaly(rec.iso(clock.now()))]
+    poll_for(recorder, clock, 20)
+    assert recorder.current is not None and rec.REC_OPEN._value.get() == 1
+    world.active = []
+    poll_for(recorder, clock, 90)
+    assert recorder.current is None and rec.REC_OPEN._value.get() == 0
+
+
+def test_the_recorder_cannot_approve_or_execute_anything():
+    """Phase 7 leaves recovery authorization where it was: the recorder only reads other services."""
+    from pathlib import Path
+
+    posts = sorted(r.path for r in rec.app.routes if "POST" in getattr(r, "methods", ()))
+    assert posts == ["/incidents/{incident_id}/review"]
+    source = Path(rec.__file__).read_text()
+    for forbidden in ("/approve", "admin/failure", "call_action", "client.post", "client.put", "client.delete", "client.request"):
+        assert forbidden not in source, forbidden
+    assert source.count("client.get(") == 1  # the single read helper

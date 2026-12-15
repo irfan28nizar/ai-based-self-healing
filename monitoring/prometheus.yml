@@ -32,3 +32,8 @@ scrape_configs:
     metrics_path: /metrics
     static_configs:
       - targets: [recovery-controller:8000]
+
+  - job_name: incident-recorder
+    metrics_path: /metrics
+    static_configs:
+      - targets: [incident-recorder:8000]
