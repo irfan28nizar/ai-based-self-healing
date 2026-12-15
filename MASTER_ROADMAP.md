@@ -2,7 +2,7 @@
 
 **Purpose:** This is the single starting document for anyone continuing the project. It records the current implementation, architecture, repository layout, technology choices, eight-phase roadmap, boundaries, and a copy-ready continuation prompt.
 
-**Status at handoff (updated 2026-12-15):** Phases 1–7 are implemented in the local demo (Phase 6's optional live calibration, slice 6.6, was not done). The latest recorded test run was `python -m pytest -q` with **257 passed** on Python 3.12 with the pinned versions, and CI runs the same suite on every push and pull request. Phase 7 was implemented as `PHASE7_PLAN.md` describes, on the owner's instruction to implement it as written (taken as confirming its decisions D9–D18). **One item needs the owner:** the two entries in `evaluation/PROMOTIONS.md` (`rca-rules.2`, `controller-rules.2`) have no named human reviewer; sign them or revert the PRs. Phase 8 below is a proposed direction, not approved; confirm its scope before building it. Twelve defects found by the twin or the Phase 5 review have been fixed; the live-PromQL risk was closed in slice 7.0.
+**Status at handoff (updated 2026-12-15):** Phases 1–7 are implemented in the local demo (Phase 6's optional live calibration, slice 6.6, was not done). The latest recorded test run was `python -m pytest -q` with **257 passed** on Python 3.12 with the pinned versions, and CI runs the same suite on every push and pull request. Phase 7 was implemented as `PHASE7_PLAN.md` describes, on the owner's instruction to implement it as written (taken as confirming its decisions D9–D18). **One item needs the owner:** the two entries in `evaluation/PROMOTIONS.md` (`rca-rules.2`, `controller-rules.2`) have no named human reviewer; sign them or revert the PRs. Phase 8 is planned in `PHASE8_PLAN.md` (proposed 2026-12-15, decisions D19–D30 awaiting owner confirmation); nothing in it is built yet. Twelve defects found by the twin or the Phase 5 review have been fixed; the live-PromQL risk was closed in slice 7.0.
 
 ## 1. Project objective
 
@@ -86,7 +86,8 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 ├── PHASE4_PLAN.md                    # Phase 4 scope and implementation record
 ├── PHASE5_PLAN.md                    # Phase 5 guarded recovery design and record
 ├── PHASE6_PLAN.md                    # Phase 6 digital twin plan, progress ticks and slice notes
-├── PHASE7_PLAN.md                    # Phase 7 incident history and evaluation plan (proposed)
+├── PHASE7_PLAN.md                    # Phase 7 incident history and evaluation plan (implemented)
+├── PHASE8_PLAN.md                    # Phase 8 production-readiness plan (proposed, awaiting confirmation)
 ├── requirements-dev.txt              # Pinned test dependencies
 ├── pytest.ini
 ├── .github/workflows/tests.yml       # Test-only CI
@@ -238,28 +239,31 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 
 **Out of scope (unchanged):** online self-training, autonomous threshold changes, numeric probability claims, model access to personal or payment data, authentication and Postgres (Phase 8), concurrent incidents, a review web UI.
 
-### Phase 8 — Production readiness and broader operations — PROPOSED
+### Phase 8 — Production readiness for a chosen target — PLANNED (awaiting owner confirmation; see `PHASE8_PLAN.md`)
 
-**Goal:** Decide whether the system is safe and maintainable beyond a local demo; harden it only for an explicitly chosen deployment target.
+**Goal:** Make the system safe and maintainable on one explicitly chosen deployment target, with a named owner and a written threat model, and prove it with drills there. Not a general "production ready" claim.
 
-**Work:**
+**Proposed target (D19):** a single host running Docker Compose, operated by the owner. Kubernetes, managed cloud, Postgres and an identity provider are out of scope unless the owner names a target that needs them.
 
-1. Select target environment, service ownership, threat model, SLOs, data retention, and recovery authority before selecting infrastructure.
-2. Add authentication and role-based authorization to diagnosis, approval, and execution endpoints; protect admin/failure controls and remove demo credentials.
-3. Replace in-memory state with a durable store where required. Define backup, restore, schema migration, retention, and audit tamper-resistance.
-4. Add bounded retries, circuit breakers, rate limits, concurrency limits, graceful shutdown, readiness/liveness semantics, and dependency timeout budgets.
-5. Define monitoring for the monitoring system itself, alerts for detector/analyzer/controller unavailability, and incident runbooks.
-6. Add CI for lint/type checks, unit/integration tests, container build and security scanning; pin images and dependencies; document software updates and rollback.
-7. Add deployment-specific secrets handling, network boundaries, TLS, resource limits, backup/restore test, staged rollout, and rollback plan.
-8. Expand beyond the three-service graph only through versioned topology and service onboarding rules; keep cardinality and action policies bounded.
+**Slices (one branch and PR each, prefix `phase8/`):**
+- **8.0 Entry gate:** owner signs or reverts the two `evaluation/PROMOTIONS.md` entries; confirms D19–D30, the operational owner and recovery authority; threat model and SLOs written down.
+- **8.1 CI and supply chain:** ruff, mypy, image build, `pip-audit`, image scan, digest-pinned images, Dependabot, release and rollback procedure.
+- **8.2 Authentication and roles:** hashed bearer tokens with `viewer`, `reviewer`, `operator` and `admin` roles (stdlib only); authenticated principals replace the claimed approver, releaser and reviewer; fail closed on misconfiguration.
+- **8.3 Failure injection and credentials:** `/admin/failure` off by default and admin-only; Grafana `admin`/`admin` removed; a test forbids default credentials.
+- **8.4 Durable controller state:** proposals, holds, cooldowns, caps, kill switch and audit survive a restart; an interrupted execution is held, never retried; hash-chained audit with `audit-verify`.
+- **8.5 Store operations:** migrations, online backup, checksummed restore, round-trip test in CI.
+- **8.6 Resilience and action safety:** live/ready health, graceful shutdown, bounded read retries, write rate limits; action preconditions, timeout and max attempts (`controller-rules.3`, merged by the owner per D28).
+- **8.7 Runtime and network hardening:** non-root, read-only containers, resource limits, internal network, loopback-only published ports.
+- **8.8 Meta-monitoring and runbooks:** loop-staleness metrics, Prometheus alert rules checked in CI, a runbook per alert and procedure.
+- **8.9 Drills and close-out:** auth, restart, backup/restore, rollback, service-loss, monitoring-loss and kill-switch drills recorded in `docs/DRILLS.md`.
 
-**Acceptance:** A documented threat model and operational owner exist. Unauthenticated users cannot diagnose sensitive data or trigger actions. Recovery, audit, backup/restore, rollback, service-loss, and monitoring-loss procedures are tested in the chosen environment. No demo password/default admin credential remains.
+**Acceptance (summary; full list in `PHASE8_PLAN.md` section 14):** a documented threat model, target and operational owner; no unauthenticated approval, hold release, kill-switch change, review or failure injection; recorded identities are authenticated; no default credentials; a restart cannot cause an action; tamper-evident audit; tested backup/restore and rollback; every self-healing component's loss alerts and has a runbook; decision behaviour unchanged except a reviewed `controller-rules.3`.
 
-**Out of scope:** Choosing Kubernetes/cloud products before deployment requirements are agreed; claiming production readiness based on local Compose tests.
+**Out of scope:** production claims beyond the D19 target; Kubernetes/cloud products, multi-host HA, concurrent incidents, new action types, Docker socket access, a review or approval web UI, ML/LLM components, new services or topologies.
 
 ## 6. Target architecture evolution
 
-Phase 7 (incident recorder, human review and offline evaluation) is implemented; Phase 8 adds authentication and deployment hardening. Phase 8 only when accepted:
+Phase 7 (incident recorder, human review and offline evaluation) is implemented; Phase 8 (`PHASE8_PLAN.md`) adds authentication, durable controller state and deployment hardening for one chosen target, only once the owner confirms it:
 
 ```mermaid
 flowchart LR
@@ -288,12 +292,12 @@ This is a future sketch, not current code. The simulator must not reach live act
 
 ## 7. Handoff instructions for the next coding assistant
 
-- Start by reading `AGENTS.md`, this file, `README.md`, `PHASE5_PLAN.md`, `PHASE6_PLAN.md`, and `PHASE7_PLAN.md`.
+- Start by reading `AGENTS.md`, this file, `README.md`, `PHASE5_PLAN.md`, `PHASE6_PLAN.md`, `PHASE7_PLAN.md` and `PHASE8_PLAN.md`.
 - Treat all files under `sources/` as read-only. They may be refreshed from the ChatGPT project mirror.
 - The workspace is `/Users/naurinnizar/final_year/p5`, a Git repository (branch `main`, remote `origin` at `irfan28nizar/ai-based-self-healing`). Confirm the path and Git state before assuming either.
 - Preserve Phases 1–5. Do not rebuild them just because the next workspace or assistant is new.
 - Before coding, inspect the actual tree and current tests.
-- Phases 1–7 are implemented (see `PHASE7_PLAN.md` slice notes). Phase 7's live PromQL validation is done; the optional former slice 6.6 calibration is not. Before Phase 8, the owner should sign or revert the two entries in `evaluation/PROMOTIONS.md`. Do not start Phase 8 until the owner confirms its scope. Tick plan boxes only when a slice is implemented, tested and merged. Keep dry-run/default-off behavior. Do not add Docker socket access or arbitrary command execution, and never let the simulator call live services.
+- Phases 1–7 are implemented (see `PHASE7_PLAN.md` slice notes). Phase 7's live PromQL validation is done; the optional former slice 6.6 calibration is not. Phase 8 is planned in `PHASE8_PLAN.md`; its slice 8.0 (owner sign-off of the two `evaluation/PROMOTIONS.md` entries and confirmation of decisions D19–D30) must happen before any Phase 8 code. A PR that bumps any `RULES_VERSION` is merged by the owner, not the assistant (D28, proposed). Tick plan boxes only when a slice is implemented, tested and merged. Keep dry-run/default-off behavior. Do not add Docker socket access or arbitrary command execution, and never let the simulator call live services.
 - Use a Python 3.12 virtual environment (`python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt`); the system Python is 3.9.6. Work on one branch and PR per slice; CI must pass before merging.
 - Run `.venv/bin/python -m pytest -q` after code changes. The last recorded run had 257 passing tests; update this baseline if tests or behavior change. Characterization goldens (`UPDATE_GOLDEN=1`) and the simulator baseline are regenerated only deliberately, with the diff reviewed.
 - Mark planned decisions, assumptions, and risks clearly. Update this roadmap and README when a phase is completed.
@@ -317,8 +321,8 @@ F1–F11 were fixed in Phase 6 (each driven by a failing twin scenario; see the 
 | F11 | After a fault clears, anomalies lingered and the analyzer drifted to `order-service local behavior`. **Fixed in slice 6.5** (recovery now about 60 s instead of 150 s). | detector rules |
 | F12 | For about 20 s at onset the analyzer reported `order-service local behavior` (low) while a dependency was already failing, because its 2 m failure ratio is diluted by healthy pre-fault traffic (it affected user-service faults too). **Fixed in Phase 7 slice 7.5** (`rca-rules.2`, 15 s recent window): time wrong 180 s -> 0 on the synthetic set; owner sign-off pending in `evaluation/PROMOTIONS.md`. | `make_diagnosis` |
 
-Other open work (most is scheduled in `PHASE7_PLAN.md`: live PromQL in 7.0, approver in 7.1, verification hold and re-proposal cap in 7.6, `rc_*` panels in 7.7, F12 in 7.5): the live PromQL was validated in slice 7.0; a failed verification now holds the action until a human releases it or the incident ends (slice 7.6); the approver is captured only as an unauthenticated claim (slice 7.1); the action registry has no preconditions, timeout or attempt limit; `POST /kill-switch` is unauthenticated (Phase 8); an unattended incident is now capped at three proposals per action (slice 7.6); no tests for the user and payment services; the `rc_*` and `rec_*` Grafana panels were added in slice 7.7.
+Other open work (most is scheduled in `PHASE7_PLAN.md`: live PromQL in 7.0, approver in 7.1, verification hold and re-proposal cap in 7.6, `rc_*` panels in 7.7, F12 in 7.5): the live PromQL was validated in slice 7.0; a failed verification now holds the action until a human releases it or the incident ends (slice 7.6); the approver is captured only as an unauthenticated claim (slice 7.1); the action registry has no preconditions, timeout or attempt limit (planned in Phase 8 slice 8.6); `POST /kill-switch` is unauthenticated (planned in Phase 8 slice 8.2); an unattended incident is now capped at three proposals per action (slice 7.6); no tests for the user and payment services; the `rc_*` and `rec_*` Grafana panels were added in slice 7.7.
 
 ### Copy-ready continuation prompt
 
-> Continue the AI-Based Self-Healing System from this workspace. First read `AGENTS.md`, `MASTER_ROADMAP.md` (especially section 8), `README.md`, `PHASE6_PLAN.md` (slice notes) and `PHASE7_PLAN.md`. Preserve the implemented Phases 1–7 and treat `sources/` as read-only. Inspect the current files and tests before changing anything. Phase 6 (digital twin) and Phase 7 (incident recorder, human review, evaluation) are done; the promotion entries in `evaluation/PROMOTIONS.md` still need a named reviewer. Confirm the Phase 8 scope with the owner before building it. Use the twin (`python -m simulator compare`) and `python -m evaluation compare` to evidence any behaviour change, one branch and PR per slice. Never add arbitrary command execution or Docker socket access, and never let the simulator reach live services. Run `.venv/bin/python -m pytest -q` in a Python 3.12 environment after changes and report changed files, behavior, test results, and remaining risks.
+> Continue the AI-Based Self-Healing System from this workspace. First read `AGENTS.md`, `MASTER_ROADMAP.md` (especially section 8), `README.md`, `PHASE6_PLAN.md` (slice notes), `PHASE7_PLAN.md` and `PHASE8_PLAN.md`. Preserve the implemented Phases 1–7 and treat `sources/` as read-only. Inspect the current files and tests before changing anything. Phase 6 (digital twin) and Phase 7 (incident recorder, human review, evaluation) are done; the promotion entries in `evaluation/PROMOTIONS.md` still need a named reviewer. Phase 8 is planned in `PHASE8_PLAN.md`; do not build any of it until the owner has confirmed decisions D19–D30 and completed slice 8.0. Use the twin (`python -m simulator compare`) and `python -m evaluation compare` to evidence any behaviour change, one branch and PR per slice. Never add arbitrary command execution or Docker socket access, and never let the simulator reach live services. Run `.venv/bin/python -m pytest -q` in a Python 3.12 environment after changes and report changed files, behavior, test results, and remaining risks.
