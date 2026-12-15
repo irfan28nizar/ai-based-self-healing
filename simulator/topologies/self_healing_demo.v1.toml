@@ -1,0 +1,31 @@
+# Versioned topology for the user -> order -> payment demo graph.
+version = "self_healing_demo.v1"
+scrape_interval_seconds = 5
+# httpx.AsyncClient(timeout=5) in services/order/main.py
+client_timeout_seconds = 5.0
+
+[services.user]
+name = "user-service"
+baseline_latency_seconds = 0.01
+
+[services.order]
+name = "order-service"
+baseline_latency_seconds = 0.02
+
+[services.payment]
+name = "payment-service"
+baseline_latency_seconds = 0.01
+
+# Sequential calls made by POST /orders: user lookup first, then payment.
+# If an earlier call fails the later one is never made.
+[[edges]]
+caller = "order"
+callee = "user"
+operation = "get_user"
+position = 1
+
+[[edges]]
+caller = "order"
+callee = "payment"
+operation = "create_payment"
+position = 2
