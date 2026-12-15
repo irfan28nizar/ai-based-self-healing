@@ -278,8 +278,9 @@ Confirmed by reading the code (F1 also reproduced with a probe script). Fix thes
 | F7 | A verification timeout is reported `unknown`, never `failed`. | `Controller.execute` |
 | F8 | The task that runs an approved action is not retained and can be garbage-collected. | `approve_proposal` |
 | F9 | Order-service 502 detail echoes the dependency URL, which contains the user ID. **Fixed in slice 6.-1.** | `order/main.py` |
-| F10 | A 10 s failure burst keeps a dependency anomaly open for about 140 s because the rule uses a 2 m `increase()` window, defeating the 20 s debounce. Found by the twin. | detector rules |
-| F11 | After a fault clears, the analyzer drifts to `order-service local behavior` / `insufficient evidence` while anomalies drain. Found by the twin. | `make_diagnosis` |
+| F10 | A 10 s failure burst kept a dependency anomaly open for about 140 s because rules used only a 2 m window, defeating the 20 s debounce. **Fixed in slice 6.5** with a 15 s recent-window gate. | detector rules |
+| F11 | After a fault clears, anomalies lingered and the analyzer drifted to `order-service local behavior`. **Fixed in slice 6.5** (recovery now about 60 s instead of 150 s). | detector rules |
+| F12 | For about 20 s at onset the analyzer reports `order-service local behavior` (low) while payment is already failing, because its 2 m failure ratio is diluted by healthy pre-fault traffic. Open; recorded in the twin as the known-failure scenario `onset_misattribution`. | `make_diagnosis` |
 
 Other open work: no tests for user/order/payment services or the controller HTTP API; no Grafana panels for `rc_*` metrics; no `requirements-dev.txt` or `pytest.ini`; README Phase 5 walkthrough does not work as written (F4).
 

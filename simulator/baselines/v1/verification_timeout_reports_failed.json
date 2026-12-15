@@ -42,9 +42,9 @@
     "t= 163 diagnosis service=order-service cause=payment-service is unavailable confidence=high status=diagnosed",
     "t= 163 diagnosis service=payment-service cause=payment-service is unavailable confidence=high status=diagnosed",
     "t= 180 anomaly_opened id=payment-service:target_unavailable severity=critical",
+    "t= 190 anomaly_resolved id=payment-service:elevated_error_rate",
     "t= 210 proposal_status status=failed result=failed action_id=clear_payment_failure proposal_id=sim-0001",
     "t= 217 policy service=order-service allowed=False reason=cooldown_293s_remaining",
-    "t= 217 policy service=payment-service allowed=False reason=cooldown_293s_remaining",
-    "t= 300 anomaly_resolved id=payment-service:elevated_error_rate"
+    "t= 217 policy service=payment-service allowed=False reason=cooldown_293s_remaining"
   ]
 }

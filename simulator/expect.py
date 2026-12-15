@@ -65,7 +65,8 @@ def evaluate(result: dict[str, Any], scenario) -> list[dict[str, Any]]:
         checks.append(_check("no_diagnosis", (not diagnoses) == expect["no_diagnosis"], f"{len(diagnoses)} diagnosis events"))
 
     for item in expect.get("never_leading", []):
-        bad = [d for d in diagnoses if d["service"] == item["service"] and d["cause"].startswith(item["cause_prefix"])]
+        after = item.get("after", -1)
+        bad = [d for d in diagnoses if d["t"] > after and d["service"] == item["service"] and d["cause"].startswith(item["cause_prefix"])]
         checks.append(_check(f"never_leading:{item['service']}:{item['cause_prefix']}", not bad, f"offending diagnoses: {[(d['t'], d['cause']) for d in bad]}"))
 
     if "proposals_created" in expect:

@@ -1,0 +1,19 @@
+name = "onset_misattribution"
+description = "Payment starts failing. While the failure ratio over the 2 m window is still diluted by healthy traffic from before the fault, the analyzer must not blame the order service."
+duration_seconds = 400
+traffic = { orders_per_second = 2 }
+known_failure = "F12"
+finding = "For about 20 s after the order-service anomalies open (t=103-123) payment is already failing but its 2 m failure ratio is under 50%, so no dependency hypothesis fires and the analyzer reports 'order-service local behavior' (low) because both dependencies are up and have traffic. The ratio needs a recent-window view like the detector's."
+
+[[faults]]
+at = 60
+service = "payment"
+mode = "unavailable"
+
+[controller]
+dry_run = false
+
+[expect]
+never_leading = [{ service = "order-service", cause_prefix = "order-service local behavior" }]
+proposals_created = 0
+must_not_act = true
