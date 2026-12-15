@@ -19,6 +19,16 @@ The API documentation is available at `/docs` on each service. Each service expo
 
 Phase 4 implementation details and acceptance criteria are documented in [PHASE4_PLAN.md](PHASE4_PLAN.md). Phase 5 details are in [PHASE5_PLAN.md](PHASE5_PLAN.md).
 
+## Development setup
+
+Use Python 3.12 (the version the containers run):
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest -q
+```
+
 ## Start the stack
 
 ```bash

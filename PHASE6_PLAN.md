@@ -235,13 +235,13 @@ is deferred (decision D3).
 `python3 -m pytest -q` is green locally and in CI, the PR is merged to `main`,
 and a short note is appended under "Slice notes" below. Tick boxes only then.
 
-- [ ] **6.-1 Setup and F9 hotfix** (branch `phase6/6.-1-setup`)
-  - [ ] Python 3.12 virtual environment on the versions pinned in `requirements.txt`; document setup in the README.
-  - [ ] `requirements-dev.txt` (pytest, pytest-asyncio, pinned) and `pytest.ini` with `asyncio_mode` and `asyncio_default_fixture_loop_scope`.
-  - [ ] Minimal GitHub Actions workflow running the test suite on push and PR (decision D6).
-  - [ ] Commit `PHASE6_PLAN.md` and the updated `MASTER_ROADMAP.md` (done as the first commit before this branch).
-  - [ ] F9 fix: remove the dependency URL from the order-service 502 detail, with a unit test.
-  - [ ] Baseline: 20 existing tests green locally (3.12) and in CI.
+- [x] **6.-1 Setup and F9 hotfix** (branch `phase6/6.-1-setup`)
+  - [x] Python 3.12 virtual environment on the versions pinned in `requirements.txt`; document setup in the README.
+  - [x] `requirements-dev.txt` (pytest, pytest-asyncio, pinned) and `pytest.ini` with `asyncio_mode` and `asyncio_default_fixture_loop_scope`.
+  - [x] Minimal GitHub Actions workflow running the test suite on push and PR (decision D6).
+  - [x] Commit `PHASE6_PLAN.md` and the updated `MASTER_ROADMAP.md` (done as the first commit before this branch).
+  - [x] F9 fix: remove the dependency URL from the order-service 502 detail, with a unit test.
+  - [x] Baseline: 20 existing tests green locally (3.12) and in CI.
 - [ ] **6.0 Seams** (branch `phase6/6.0-seams`)
   - [ ] Characterization tests for current detector, analyzer and controller behaviour, written before any refactor.
   - [ ] Injectable `Clock` (`now()`, `async sleep(s)`); production uses the real clock.
@@ -288,6 +288,8 @@ and a short note is appended under "Slice notes" below. Tick boxes only then.
 ### Slice notes
 
 _Appended as slices complete._
+
+- **6.-1:** Python 3.12 venv on pinned versions; 20 existing tests green, plus one new F9 test (21 total). F9 fixed: the order-service 502 detail now reads `User service unavailable` / `Payment service unavailable` instead of echoing the dependency URL.
 
 ## 12. Decisions (confirmed 2026-12-15)
 
