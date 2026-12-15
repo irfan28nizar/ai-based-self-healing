@@ -151,7 +151,7 @@ The recovery controller (`http://localhost:8006`) watches the analyzer's `/diagn
 | Gate | Behaviour |
 | --- | --- |
 | Dry-run mode | `RC_DRY_RUN=true` (default). Proposals are created with status `dry_run`; nothing is executed. Set `false` to enable execution. |
-| Kill switch | `RC_KILL_SWITCH=true` stops all proposal creation and execution immediately without a restart. |
+| Kill switch | `RC_KILL_SWITCH=true` sets the initial state. `POST /kill-switch {"enabled": true}` engages (or releases) it at runtime with no restart; it blocks new proposals, approvals and execution, and every change is audited. The endpoint is unauthenticated in this local demo (Phase 8). |
 | Confidence allowlist | Only `high` confidence diagnoses trigger proposals by default (`RC_ALLOWED_CONFIDENCE=high`). |
 | Human approval | Every proposal requires an explicit `POST /proposals/{id}/approve` call before execution. |
 | Proposal expiry | Approvals are bound to the proposal ID and expire after `RC_APPROVAL_EXPIRY_SECONDS` (default 120 s). |
@@ -199,5 +199,7 @@ After the action is called, the controller polls Prometheus for `up{job="payment
 | `GET` | `/proposals` | All proposals with their current status |
 | `GET` | `/proposals/{id}` | Single proposal detail |
 | `POST` | `/proposals/{id}/approve` | Approve a pending proposal (must be within expiry window) |
+| `GET` | `/kill-switch` | Current kill-switch state |
+| `POST` | `/kill-switch` | Engage or release the kill switch at runtime |
 | `GET` | `/audit` | Full audit log (last 200 records) |
 | `GET` | `/metrics` | Prometheus metrics |

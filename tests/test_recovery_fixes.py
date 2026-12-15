@@ -101,3 +101,76 @@ async def test_f2_unapproved_pending_proposal_expires_and_unblocks_the_action():
     with pytest.raises(ValueError):
         controller.approve(first["proposal_id"])
     await controller.close()
+
+
+# ------------------------------------------------------------------- F5
+def _healthy_controller(**config):
+    controller = rc.Controller(rc.ControllerConfig(dry_run=False, **config))
+    controller.healthy = True
+    return controller
+
+
+def _pending(controller):
+    controller.proposals["p1"] = {
+        "proposal_id": "p1", "service": "order-service", "action_id": "clear_payment_failure",
+        "target_service": "payment-service", "status": "pending", "dry_run": False,
+        "created_at": "2026-12-01T00:00:00Z", "expires_at": "2999-01-01T00:00:00Z",
+        "approved_at": None, "started_at": None, "completed_at": None, "result": None,
+        "verification_evidence": None,
+    }
+
+
+def test_f5_set_kill_switch_blocks_new_proposals_at_runtime():
+    controller = _healthy_controller()
+    assert controller._check_policy(diag())[0] is True
+    controller.set_kill_switch(True)
+    assert controller._check_policy(diag()) == (False, "kill_switch_active", None)
+    controller.set_kill_switch(False)
+    assert controller._check_policy(diag())[0] is True
+    events = [r for r in controller.audit if r["event"] == "kill_switch_changed"]
+    assert [r["detail"] for r in events] == ["kill_switch False -> True", "kill_switch True -> False"]
+    asyncio.run(controller.close())
+
+
+def test_f5_kill_switch_blocks_approval():
+    controller = _healthy_controller()
+    _pending(controller)
+    controller.set_kill_switch(True)
+    with pytest.raises(ValueError, match="kill_switch_active"):
+        controller.approve("p1")
+    assert controller.proposals["p1"]["status"] == "pending"
+    asyncio.run(controller.close())
+
+
+@pytest.mark.asyncio
+async def test_f5_kill_switch_between_approval_and_execution_prevents_the_action():
+    controller = _healthy_controller()
+    _pending(controller)
+    calls = []
+
+    async def call(*args):
+        calls.append(args)
+        return True
+
+    controller.call_action = call
+    controller.approve("p1")
+    controller.set_kill_switch(True)
+    await controller.execute("p1")
+    assert calls == []
+    assert controller.proposals["p1"]["status"] == "denied"
+    await controller.close()
+
+
+@pytest.mark.asyncio
+async def test_f5_kill_switch_endpoint_changes_state_without_restart(monkeypatch):
+    import httpx
+
+    fresh = rc.Controller(rc.ControllerConfig(dry_run=False))
+    monkeypatch.setattr(rc, "controller", fresh)
+    transport = httpx.ASGITransport(app=rc.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        assert (await client.get("/kill-switch")).json() == {"kill_switch": False}
+        assert (await client.post("/kill-switch", json={"enabled": True})).json() == {"kill_switch": True}
+        assert (await client.get("/proposals")).json()["kill_switch"] is True
+        assert (await client.post("/kill-switch", json={"enabled": "nope"})).status_code == 422
+    await fresh.close()

@@ -5,7 +5,7 @@ import logging
 import os
 import uuid
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
@@ -14,6 +14,7 @@ import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from prometheus_client import Counter, Gauge
+from pydantic import BaseModel
 
 from services.shared.clock import Clock
 from services.shared.observability import metrics_response
@@ -181,6 +182,8 @@ class Controller:
         self._config = config
         self.clock = clock
         self._id_factory = id_factory
+        # Runtime kill-switch state; None means "use the configured value" (F5).
+        self._kill_switch_override: bool | None = None
         self.client = httpx.AsyncClient(timeout=REQUEST_TIMEOUT)
         self.healthy = False
         self.last_successful_evaluation: str | None = None
@@ -194,7 +197,28 @@ class Controller:
     @property
     def cfg(self) -> ControllerConfig:
         """Explicit config if given, else the live module-level settings."""
-        return self._config if self._config is not None else ControllerConfig.from_globals()
+        base = self._config if self._config is not None else ControllerConfig.from_globals()
+        if self._kill_switch_override is not None:
+            return replace(base, kill_switch=self._kill_switch_override)
+        return base
+
+    def set_kill_switch(self, enabled: bool) -> None:
+        """Engage or release the kill switch at runtime, without a restart (F5).
+
+        Takes effect on the next policy check, approval and execution. Every
+        change is audited.
+        """
+        previous = self.cfg.kill_switch
+        self._kill_switch_override = bool(enabled)
+        RC_KILL_SWITCH_ACTIVE.set(1 if enabled else 0)
+        self._record_audit(
+            "-",
+            "kill_switch_changed",
+            "-",
+            "-",
+            f"kill_switch {previous} -> {bool(enabled)}",
+        )
+        logger.warning("Kill switch set to %s", bool(enabled))
 
     def _new_id(self) -> str:
         return self._id_factory() if self._id_factory is not None else new_id()
@@ -410,6 +434,8 @@ class Controller:
             raise KeyError(proposal_id)
         if proposal["status"] not in ("pending",):
             raise ValueError(f"Cannot approve proposal with status {proposal['status']!r}")
+        if self.cfg.kill_switch:
+            raise ValueError("kill_switch_active")
         # Stale approvals are rejected; the expiry was set at proposal creation.
         expires = datetime.fromisoformat(proposal["expires_at"].replace("Z", "+00:00"))
         if self._now() > expires:
@@ -725,6 +751,25 @@ async def approve_proposal(proposal_id: str) -> dict[str, Any]:
         raise HTTPException(status_code=409, detail=str(error))
     asyncio.create_task(controller.execute(proposal_id))
     return proposal
+
+
+class KillSwitchRequest(BaseModel):
+    enabled: bool
+
+
+@app.get("/kill-switch")
+async def get_kill_switch() -> dict[str, Any]:
+    return {"kill_switch": controller.cfg.kill_switch}
+
+
+@app.post("/kill-switch")
+async def set_kill_switch(request: KillSwitchRequest) -> dict[str, Any]:
+    """Engage or release the kill switch without a restart. Audited.
+
+    Unauthenticated in this local demo; protecting it is Phase 8 work.
+    """
+    controller.set_kill_switch(request.enabled)
+    return {"kill_switch": controller.cfg.kill_switch}
 
 
 @app.get("/audit")
