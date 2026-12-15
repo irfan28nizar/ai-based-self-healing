@@ -18,7 +18,7 @@ from services.shared.clock import Clock
 from services.shared.observability import metrics_response
 from services.shared.versioning import stamp
 
-RULES_VERSION = "rca-rules.1"
+RULES_VERSION = "rca-rules.2"
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger(__name__)
@@ -28,6 +28,8 @@ DETECTOR_URL = os.getenv("DETECTOR_URL", "http://localhost:8004").rstrip("/")
 EVALUATION_INTERVAL = max(1, int(os.getenv("RCA_EVALUATION_INTERVAL_SECONDS", "10")))
 REQUEST_TIMEOUT = max(1, float(os.getenv("RCA_REQUEST_TIMEOUT_SECONDS", "3")))
 WINDOW = os.getenv("RCA_WINDOW", "2m")
+# F12: a short window so a fresh failure is not diluted by healthy traffic from before it.
+RECENT_WINDOW = os.getenv("RCA_RECENT_WINDOW", "15s")
 MIN_DEPENDENCY_FAILURES = max(1, int(os.getenv("RCA_MIN_DEPENDENCY_FAILURES", "2")))
 MIN_DEPENDENCY_REQUESTS = max(1, int(os.getenv("RCA_MIN_DEPENDENCY_REQUESTS", "2")))
 DEPENDENCY_FAILURE_RATIO = min(1.0, max(0.0, float(os.getenv("RCA_DEPENDENCY_FAILURE_RATIO", "0.5"))))
@@ -65,6 +67,7 @@ class AnalyzerConfig:
 
     evaluation_interval: int = 10
     window: str = "2m"
+    recent_window: str = "15s"
     min_dependency_failures: int = 2
     min_dependency_requests: int = 2
     dependency_failure_ratio: float = 0.5
@@ -76,6 +79,7 @@ class AnalyzerConfig:
         return cls(
             evaluation_interval=EVALUATION_INTERVAL,
             window=WINDOW,
+            recent_window=RECENT_WINDOW,
             min_dependency_failures=MIN_DEPENDENCY_FAILURES,
             min_dependency_requests=MIN_DEPENDENCY_REQUESTS,
             dependency_failure_ratio=DEPENDENCY_FAILURE_RATIO,
@@ -150,7 +154,7 @@ class Analyzer:
 
     async def collect_signals(self) -> dict[str, Any]:
         cfg = self.cfg
-        ups, totals, failures, latencies = await asyncio.gather(
+        ups, totals, failures, latencies, totals_recent, failures_recent = await asyncio.gather(
             self.query('up{job=~"user-service|order-service|payment-service"}'),
             self.query(
                 f'sum by (dependency) (increase(dependency_requests_total{{caller="order-service"}}[{cfg.window}]))'
@@ -161,12 +165,20 @@ class Analyzer:
             self.query(
                 f'histogram_quantile(0.95, sum by (le, dependency) (rate(dependency_request_duration_seconds_bucket{{caller="order-service"}}[{cfg.window}])))'
             ),
+            self.query(
+                f'sum by (dependency) (increase(dependency_requests_total{{caller="order-service"}}[{cfg.recent_window}]))'
+            ),
+            self.query(
+                f'sum by (dependency) (increase(dependency_requests_total{{caller="order-service",outcome=~"http_error|timeout|connection_error"}}[{cfg.recent_window}]))'
+            ),
         )
         return {
             "up": self.numbers(ups, "job"),
             "dependency_totals": self.numbers(totals, "dependency"),
             "dependency_failures": self.numbers(failures, "dependency"),
             "dependency_p95": self.numbers(latencies, "dependency"),
+            "dependency_totals_recent": self.numbers(totals_recent, "dependency"),
+            "dependency_failures_recent": self.numbers(failures_recent, "dependency"),
         }
 
     def evidence(
@@ -177,13 +189,14 @@ class Analyzer:
         query: str,
         dependency: str = "none",
         unit: str | None = None,
+        window: str | None = None,
     ) -> dict[str, Any]:
         cfg = self.cfg
         return {
             "signal": signal,
             "observed": observed,
             "threshold": threshold,
-            "window": cfg.window,
+            "window": window or cfg.window,
             "promql": query,
             "observed_at": iso(self._now()),
             "dependency": dependency,
@@ -196,6 +209,9 @@ class Analyzer:
         totals = signals["dependency_totals"]
         failures = signals["dependency_failures"]
         p95s = signals["dependency_p95"]
+        # Recent-window signals are optional: absent means "no extra evidence".
+        recent_totals = signals.get("dependency_totals_recent") or {}
+        recent_failures = signals.get("dependency_failures_recent") or {}
         hypotheses: list[dict[str, Any]] = []
         missing: list[str] = []
         observed_dependencies = 0
@@ -217,6 +233,16 @@ class Analyzer:
             ratio = (failed or 0.0) / total
             down_evidence = target == 0 and (failed or 0.0) >= cfg.min_dependency_failures
             failure_evidence = (failed or 0.0) >= cfg.min_dependency_failures and ratio >= cfg.dependency_failure_ratio
+            # F12: the 2 m ratio is still diluted by healthy pre-fault traffic for
+            # the first ~20 s of a failure; a fresh burst of failures counts too.
+            recent_total = recent_totals.get(dependency)
+            recent_failed = recent_failures.get(dependency, 0.0) if recent_total is not None else None
+            recent_failure_evidence = (
+                recent_total is not None
+                and recent_total >= cfg.min_dependency_requests
+                and (recent_failed or 0.0) >= cfg.min_dependency_failures
+                and (recent_failed or 0.0) / recent_total >= cfg.dependency_failure_ratio
+            )
             slow_evidence = latency is not None and latency >= cfg.dependency_p95_threshold
             if down_evidence:
                 hypotheses.append({
@@ -230,8 +256,15 @@ class Analyzer:
                         self.evidence("failed dependency calls", round(failed or 0, 2), f">={cfg.min_dependency_failures}", f'sum(increase(dependency_requests_total{{caller="order-service",dependency="{dependency}",outcome=~"http_error|timeout|connection_error"}}[{cfg.window}]))', dependency, "calls"),
                     ],
                 })
-            elif failure_evidence or slow_evidence:
+            elif failure_evidence or recent_failure_evidence or slow_evidence:
                 evidence = []
+                if recent_failure_evidence:
+                    evidence.append(self.evidence(
+                        "dependency failure ratio (recent)", round((recent_failed or 0.0) / recent_total, 4),
+                        f">={cfg.dependency_failure_ratio:.0%}",
+                        f'sum(increase(dependency_requests_total{{caller="order-service",dependency="{dependency}",outcome=~"http_error|timeout|connection_error"}}[{cfg.recent_window}])) / sum(increase(dependency_requests_total{{caller="order-service",dependency="{dependency}"}}[{cfg.recent_window}]))',
+                        dependency, "ratio", cfg.recent_window,
+                    ))
                 if failure_evidence:
                     evidence.extend([
                         self.evidence("dependency failure ratio", round(ratio, 4), f">={cfg.dependency_failure_ratio:.0%}", f'sum(increase(dependency_requests_total{{caller="order-service",dependency="{dependency}",outcome=~"http_error|timeout|connection_error"}}[{cfg.window}])) / sum(increase(dependency_requests_total{{caller="order-service",dependency="{dependency}"}}[{cfg.window}]))', dependency, "ratio"),

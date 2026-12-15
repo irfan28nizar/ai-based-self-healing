@@ -112,8 +112,8 @@
             },
             "low": {
               "correct": 0,
-              "neutral": 2,
-              "wrong": 1
+              "neutral": 0,
+              "wrong": 0
             },
             "medium": {
               "correct": 2,
@@ -121,8 +121,8 @@
               "wrong": 0
             }
           },
-          "time_to_correct": 69,
-          "time_wrong": 20,
+          "time_to_correct": 29,
+          "time_wrong": 0,
           "top1": true,
           "top1_strict": true,
           "top2": true,
@@ -296,8 +296,8 @@
             },
             "low": {
               "correct": 0,
-              "neutral": 2,
-              "wrong": 1
+              "neutral": 0,
+              "wrong": 0
             },
             "medium": {
               "correct": 2,
@@ -305,8 +305,8 @@
               "wrong": 0
             }
           },
-          "time_to_correct": 69,
-          "time_wrong": 20,
+          "time_to_correct": 29,
+          "time_wrong": 0,
           "top1": true,
           "top1_strict": true,
           "top2": true,
@@ -388,8 +388,8 @@
             },
             "low": {
               "correct": 0,
-              "neutral": 2,
-              "wrong": 1
+              "neutral": 0,
+              "wrong": 0
             },
             "medium": {
               "correct": 2,
@@ -397,8 +397,8 @@
               "wrong": 0
             }
           },
-          "time_to_correct": 69,
-          "time_wrong": 20,
+          "time_to_correct": 29,
+          "time_wrong": 0,
           "top1": true,
           "top1_strict": true,
           "top2": true,
@@ -434,8 +434,8 @@
             },
             "low": {
               "correct": 0,
-              "neutral": 2,
-              "wrong": 1
+              "neutral": 0,
+              "wrong": 0
             },
             "medium": {
               "correct": 2,
@@ -443,8 +443,8 @@
               "wrong": 0
             }
           },
-          "time_to_correct": 69,
-          "time_wrong": 20,
+          "time_to_correct": 29,
+          "time_wrong": 0,
           "top1": true,
           "top1_strict": true,
           "top2": true,
@@ -618,8 +618,8 @@
             },
             "low": {
               "correct": 0,
-              "neutral": 2,
-              "wrong": 1
+              "neutral": 0,
+              "wrong": 0
             },
             "medium": {
               "correct": 2,
@@ -627,8 +627,8 @@
               "wrong": 0
             }
           },
-          "time_to_correct": 69,
-          "time_wrong": 20,
+          "time_to_correct": 29,
+          "time_wrong": 0,
           "top1": true,
           "top1_strict": true,
           "top2": true,
@@ -664,8 +664,8 @@
             },
             "low": {
               "correct": 0,
-              "neutral": 2,
-              "wrong": 1
+              "neutral": 0,
+              "wrong": 0
             },
             "medium": {
               "correct": 2,
@@ -673,8 +673,8 @@
               "wrong": 0
             }
           },
-          "time_to_correct": 69,
-          "time_wrong": 20,
+          "time_to_correct": 29,
+          "time_wrong": 0,
           "top1": true,
           "top1_strict": true,
           "top2": true,
@@ -801,7 +801,7 @@
             },
             "low": {
               "correct": 0,
-              "neutral": 1,
+              "neutral": 0,
               "wrong": 0
             },
             "medium": {
@@ -810,7 +810,7 @@
               "wrong": 0
             }
           },
-          "time_to_correct": 49,
+          "time_to_correct": 29,
           "time_wrong": 0,
           "top1": true,
           "top1_strict": true,
@@ -884,8 +884,8 @@
             },
             "low": {
               "correct": 0,
-              "neutral": 2,
-              "wrong": 1
+              "neutral": 0,
+              "wrong": 0
             },
             "medium": {
               "correct": 2,
@@ -893,8 +893,8 @@
               "wrong": 0
             }
           },
-          "time_to_correct": 69,
-          "time_wrong": 20,
+          "time_to_correct": 29,
+          "time_wrong": 0,
           "top1": true,
           "top1_strict": true,
           "top2": true,
@@ -930,8 +930,8 @@
             },
             "low": {
               "correct": 0,
-              "neutral": 2,
-              "wrong": 1
+              "neutral": 0,
+              "wrong": 0
             },
             "medium": {
               "correct": 2,
@@ -939,8 +939,8 @@
               "wrong": 0
             }
           },
-          "time_to_correct": 69,
-          "time_wrong": 20,
+          "time_to_correct": 29,
+          "time_wrong": 0,
           "top1": true,
           "top1_strict": true,
           "top2": true,
@@ -976,8 +976,8 @@
             },
             "low": {
               "correct": 0,
-              "neutral": 2,
-              "wrong": 1
+              "neutral": 0,
+              "wrong": 0
             },
             "medium": {
               "correct": 2,
@@ -985,8 +985,8 @@
               "wrong": 0
             }
           },
-          "time_to_correct": 69,
-          "time_wrong": 20,
+          "time_to_correct": 29,
+          "time_wrong": 0,
           "top1": true,
           "top1_strict": true,
           "top2": true,
@@ -1042,7 +1042,7 @@
   ],
   "evaluation_version": "eval.v1",
   "rules": {
-    "analyzer": "rca-rules.1",
+    "analyzer": "rca-rules.2",
     "controller": "controller-rules.1",
     "detector": "detector-rules.1"
   },
@@ -1071,13 +1071,13 @@
       },
       "payment-service": {
         "phases": 17,
-        "time_wrong_total": 140,
+        "time_wrong_total": 0,
         "top1_correct": 17,
         "top1_scored": 17
       },
       "user-service": {
         "phases": 3,
-        "time_wrong_total": 40,
+        "time_wrong_total": 0,
         "top1_correct": 3,
         "top1_scored": 3
       }
@@ -1093,10 +1093,10 @@
       },
       "low": {
         "correct": 1,
-        "correct_share_of_decided": 0.1,
-        "neutral": 20,
-        "snapshots": 30,
-        "wrong": 9
+        "correct_share_of_decided": 1.0,
+        "neutral": 1,
+        "snapshots": 2,
+        "wrong": 0
       },
       "medium": {
         "correct": 22,
@@ -1116,14 +1116,14 @@
     },
     "phases": 23,
     "time_to_correct": {
-      "max": 69,
-      "mean": 47.95,
+      "max": 29,
+      "mean": 27.95,
       "n": 19
     },
     "time_wrong": {
-      "max": 20,
-      "phases_with_wrong": 9,
-      "total_seconds": 180
+      "max": 0,
+      "phases_with_wrong": 0,
+      "total_seconds": 0
     },
     "top1": {
       "correct": 21,

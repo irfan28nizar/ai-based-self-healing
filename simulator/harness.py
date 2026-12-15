@@ -107,7 +107,7 @@ class Harness:
             )
 
         async def analyzer_signals() -> dict[str, Any]:
-            return harness._prometheus().analyzer_signals(harness.analyzer_cfg.window)
+            return harness._prometheus().analyzer_signals(harness.analyzer_cfg.window, harness.analyzer_cfg.recent_window)
 
         async def read_anomalies() -> list[dict[str, Any]]:
             if harness.world.monitoring["detector_down"]:
@@ -378,7 +378,7 @@ class MetricStoreView:
             ),
         }
 
-    def analyzer_signals(self, window: str) -> dict[str, Any]:
+    def analyzer_signals(self, window: str, recent: str) -> dict[str, Any]:
         s = self.store
         caller = {"caller": "order-service"}
         return {
@@ -389,6 +389,11 @@ class MetricStoreView:
                 {**caller, "outcome": {"http_error", "timeout", "connection_error"}},
             ),
             "dependency_p95": s.p95_by("dependency_request_duration_seconds", "dependency", window, caller),
+            "dependency_totals_recent": s.increase_by("dependency_requests_total", "dependency", recent, caller),
+            "dependency_failures_recent": s.increase_by(
+                "dependency_requests_total", "dependency", recent,
+                {**caller, "outcome": {"http_error", "timeout", "connection_error"}},
+            ),
         }
 
 
