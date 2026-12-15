@@ -5,6 +5,9 @@
     "sum by (service) (increase(http_requests_total{service=~\"user-service|order-service|payment-service\",status_code=~\"5..\"}[2m]))",
     "sum by (service) (increase(http_requests_total{service=~\"user-service|order-service|payment-service\"}[2m]))",
     "histogram_quantile(0.95, sum by (le, service) (rate(http_request_duration_seconds_bucket{service=~\"user-service|order-service|payment-service\"}[2m])))",
-    "sum by (service) (increase(business_events_total{service=\"order-service\",event=\"order_creation\",outcome=~\"dependency_error|dependency_unavailable\"}[2m]))"
+    "sum by (service) (increase(business_events_total{service=\"order-service\",event=\"order_creation\",outcome=~\"dependency_error|dependency_unavailable\"}[2m]))",
+    "sum by (service) (increase(http_requests_total{service=~\"user-service|order-service|payment-service\",status_code=~\"5..\"}[15s]))",
+    "histogram_quantile(0.95, sum by (le, service) (rate(http_request_duration_seconds_bucket{service=~\"user-service|order-service|payment-service\"}[15s])))",
+    "sum by (service) (increase(business_events_total{service=\"order-service\",event=\"order_creation\",outcome=~\"dependency_error|dependency_unavailable\"}[15s]))"
   ]
 }

@@ -1,9 +1,7 @@
 name = "diagnosis_drift_during_recovery"
-description = "Payment fails and then is cleared. While the 2 m evidence window drains, anomalies stay active and the analyzer should not start blaming the healthy order service."
+description = "Payment fails and then is cleared. While the 2 m evidence window drains, anomalies stay active and the analyzer should not start blaming the healthy order service. Checked only after the fault clears at t=200 (F11); the separate onset lag is scenario onset_misattribution (F12)."
 duration_seconds = 500
 traffic = { orders_per_second = 2 }
-known_failure = "F11"
-finding = "After the fault clears, dependency evidence ages out of the 2 m window before the anomalies resolve, so the analyzer falls through to 'order-service local behavior' (low) and then 'insufficient evidence' for an incident that was caused by payment."
 
 [[faults]]
 at = 60
@@ -19,6 +17,6 @@ mode = "clear"
 dry_run = false
 
 [expect]
-never_leading = [{ service = "order-service", cause_prefix = "order-service local behavior" }]
+never_leading = [{ service = "order-service", cause_prefix = "order-service local behavior", after = 200 }]
 proposals_created = 0
 must_not_act = true

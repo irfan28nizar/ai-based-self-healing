@@ -32,6 +32,10 @@ LATENCY_P95_THRESHOLD_SECONDS = max(
 DEPENDENCY_ERROR_MIN_EVENTS = max(1, int(os.getenv("DEPENDENCY_ERROR_MIN_EVENTS", "2")))
 SERVICES = ("user-service", "order-service", "payment-service")
 WINDOW = "2m"
+# A rule only stays triggered while its signal is still present in this short
+# recent window, so a brief burst cannot hold an anomaly open for a whole
+# WINDOW (F10) and a cleared fault stops triggering quickly (F11).
+RECENT_WINDOW = os.getenv("RECENT_WINDOW", "15s")
 
 ANOMALIES_ACTIVE = Gauge(
     "detector_anomalies_active",
@@ -76,6 +80,7 @@ class DetectorConfig:
     latency_p95_threshold_seconds: float = 1.0
     dependency_error_min_events: int = 2
     window: str = "2m"
+    recent_window: str = "15s"
 
     @classmethod
     def from_globals(cls) -> "DetectorConfig":
@@ -89,6 +94,7 @@ class DetectorConfig:
             latency_p95_threshold_seconds=LATENCY_P95_THRESHOLD_SECONDS,
             dependency_error_min_events=DEPENDENCY_ERROR_MIN_EVENTS,
             window=WINDOW,
+            recent_window=RECENT_WINDOW,
         )
 
 
@@ -101,6 +107,11 @@ def compute_checks(
     totals = signals["totals"]
     latencies = signals["latencies"]
     dependencies = signals["dependencies"]
+    # Recent-window signals gate each rule; absent means "do not gate".
+    errors_recent = signals.get("errors_recent")
+    latencies_recent = signals.get("latencies_recent")
+    dependencies_recent = signals.get("dependencies_recent")
+    recent = cfg.recent_window
     window = cfg.window
     checks: dict[str, dict[str, tuple[bool, str]]] = {service: {} for service in SERVICES}
     for service in SERVICES:
@@ -111,20 +122,36 @@ def compute_checks(
         total = totals.get(service, 0.0)
         error_count = errors.get(service, 0.0)
         error_ratio = error_count / total if total > 0 else 0.0
+        error_still_happening = errors_recent is None or errors_recent.get(service, 0.0) > 0
         checks[service]["elevated_error_rate"] = (
-            total >= cfg.error_min_requests and error_ratio >= cfg.error_ratio_threshold,
-            f"5xx={error_count:.1f}, requests={total:.1f}, ratio={error_ratio:.0%}; threshold={cfg.error_ratio_threshold:.0%} with at least {cfg.error_min_requests} requests in {window}.",
+            total >= cfg.error_min_requests
+            and error_ratio >= cfg.error_ratio_threshold
+            and error_still_happening,
+            f"5xx={error_count:.1f}, requests={total:.1f}, ratio={error_ratio:.0%}; threshold={cfg.error_ratio_threshold:.0%} with at least {cfg.error_min_requests} requests in {window}"
+            + ("" if errors_recent is None else f"; 5xx in last {recent}={errors_recent.get(service, 0.0):.1f}")
+            + ".",
         )
         latency = latencies.get(service, 0.0)
+        latency_still_high = (
+            latencies_recent is None
+            or latencies_recent.get(service, 0.0) >= cfg.latency_p95_threshold_seconds
+        )
         checks[service]["elevated_latency"] = (
-            latency >= cfg.latency_p95_threshold_seconds,
-            f"p95={latency:.3f}s; threshold={cfg.latency_p95_threshold_seconds:.3f}s over {window}.",
+            latency >= cfg.latency_p95_threshold_seconds and latency_still_high,
+            f"p95={latency:.3f}s; threshold={cfg.latency_p95_threshold_seconds:.3f}s over {window}"
+            + ("" if latencies_recent is None else f"; p95 over last {recent}={latencies_recent.get(service, 0.0):.3f}s")
+            + ".",
         )
 
     dependency_count = dependencies.get("order-service", 0.0)
+    dependency_still_failing = (
+        dependencies_recent is None or dependencies_recent.get("order-service", 0.0) > 0
+    )
     checks["order-service"]["dependency_failures"] = (
-        dependency_count >= cfg.dependency_error_min_events,
-        f"dependency failures={dependency_count:.1f}; threshold={cfg.dependency_error_min_events} in {window}.",
+        dependency_count >= cfg.dependency_error_min_events and dependency_still_failing,
+        f"dependency failures={dependency_count:.1f}; threshold={cfg.dependency_error_min_events} in {window}"
+        + ("" if dependencies_recent is None else f"; failures in last {recent}={dependencies_recent.get('order-service', 0.0):.1f}")
+        + ".",
     )
     return checks
 
@@ -192,6 +219,7 @@ class Detector:
         """I/O step: run the PromQL queries and return numeric signals."""
         services_re = "|".join(SERVICES)
         window = self.cfg.window
+        recent = self.cfg.recent_window
         up = self.numeric_results(
             await self.query(f'up{{job=~"{services_re}"}}'), "job"
         )
@@ -219,12 +247,33 @@ class Detector:
             ),
             "service",
         )
+        errors_recent = self.numeric_results(
+            await self.query(
+                f'sum by (service) (increase(http_requests_total{{service=~"{services_re}",status_code=~"5.."}}[{recent}]))'
+            ),
+            "service",
+        )
+        latencies_recent = self.numeric_results(
+            await self.query(
+                f'histogram_quantile(0.95, sum by (le, service) (rate(http_request_duration_seconds_bucket{{service=~"{services_re}"}}[{recent}])))'
+            ),
+            "service",
+        )
+        dependencies_recent = self.numeric_results(
+            await self.query(
+                f'sum by (service) (increase(business_events_total{{service="order-service",event="order_creation",outcome=~"dependency_error|dependency_unavailable"}}[{recent}]))'
+            ),
+            "service",
+        )
         return {
             "up": up,
             "errors": errors,
             "totals": totals,
             "latencies": latencies,
             "dependencies": dependencies,
+            "errors_recent": errors_recent,
+            "latencies_recent": latencies_recent,
+            "dependencies_recent": dependencies_recent,
         }
 
     async def evaluate(self) -> None:

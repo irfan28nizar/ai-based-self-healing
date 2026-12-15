@@ -92,7 +92,9 @@ class Harness:
         harness = self
 
         async def detector_signals() -> dict[str, dict[str, float]]:
-            return harness._prometheus().detector_signals(harness.detector_cfg.window)
+            return harness._prometheus().detector_signals(
+                harness.detector_cfg.window, harness.detector_cfg.recent_window
+            )
 
         async def analyzer_signals() -> dict[str, Any]:
             return harness._prometheus().analyzer_signals(harness.analyzer_cfg.window)
@@ -310,9 +312,14 @@ class MetricStoreView:
     def __init__(self, world: World) -> None:
         self.store = world.store
 
-    def detector_signals(self, window: str) -> dict[str, dict[str, float]]:
+    def detector_signals(self, window: str, recent: str) -> dict[str, dict[str, float]]:
         s = self.store
+        is_5xx = {"status_code": lambda v: len(v) == 3 and v.startswith("5")}
+        dependency_outcomes = {"service": "order-service", "event": "order_creation", "outcome": {"dependency_error", "dependency_unavailable"}}
         return {
+            "errors_recent": s.increase_by("http_requests_total", "service", recent, is_5xx),
+            "latencies_recent": s.p95_by("http_request_duration_seconds", "service", recent),
+            "dependencies_recent": s.increase_by("business_events_total", "service", recent, dependency_outcomes),
             "up": s.up(),
             "errors": s.increase_by("http_requests_total", "service", window, {"status_code": lambda v: len(v) == 3 and v.startswith("5")}),
             "totals": s.increase_by("http_requests_total", "service", window),

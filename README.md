@@ -15,7 +15,7 @@ The project includes the Phase 1 microservices, Phase 2 observability stack, a P
 | Root-cause analyzer | `http://localhost:8005` | Ranks likely causes for active anomalies and reports supporting evidence. |
 | Recovery controller | `http://localhost:8006` | Proposes and (when approved) executes allowlisted recovery actions. |
 
-The API documentation is available at `/docs` on each service. Each service exposes Prometheus metrics at `/metrics`; the metrics endpoint stays available while application failures are injected. The detector exposes `/health`, `/anomalies`, and `/metrics`. It polls Prometheus every 10 seconds, requires a signal to persist for 20 seconds before opening an anomaly, and waits 30 seconds of normal behavior before resolving it. Active state is held in memory and clears if the detector restarts.
+The API documentation is available at `/docs` on each service. Each service exposes Prometheus metrics at `/metrics`; the metrics endpoint stays available while application failures are injected. The detector exposes `/health`, `/anomalies`, and `/metrics`. It polls Prometheus every 10 seconds, requires a signal to persist for 20 seconds before opening an anomaly (and, for the error, latency and dependency rules, to still be present in a short recent window, `RECENT_WINDOW`, default 15 s, so a brief burst does not open an anomaly and a fixed fault stops triggering quickly), and waits 30 seconds of normal behavior before resolving it. Active state is held in memory and clears if the detector restarts.
 
 Phase 4 implementation details and acceptance criteria are documented in [PHASE4_PLAN.md](PHASE4_PLAN.md). Phase 5 details are in [PHASE5_PLAN.md](PHASE5_PLAN.md).
 
