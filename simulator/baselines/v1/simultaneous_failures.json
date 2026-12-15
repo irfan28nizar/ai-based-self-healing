@@ -1,0 +1,38 @@
+{
+  "failed_checks": [],
+  "known_failure": null,
+  "metrics": {
+    "abstentions": 5,
+    "anomalies_opened": 3,
+    "assessment": "detected",
+    "detection_delay_seconds": 20,
+    "diagnosis_delay_seconds": 43,
+    "diagnosis_events": 5,
+    "false_actions": 0,
+    "insufficient_evidence_share": 0.4,
+    "missed_detections": 0,
+    "proposals_created": 0,
+    "time_to_proposal_seconds": null,
+    "time_to_recovery_seconds": null
+  },
+  "outcome": "pass",
+  "scenario": "simultaneous_failures",
+  "simulated": true,
+  "timeline": [
+    "t=  60 fault service=user mode=error",
+    "t=  60 fault service=payment mode=error",
+    "t=  80 anomaly_opened id=order-service:dependency_failures severity=warning",
+    "t=  83 diagnosis service=order-service cause=insufficient evidence confidence=low status=insufficient_evidence",
+    "t=  97 policy service=order-service allowed=False reason=status_insufficient_evidence",
+    "t= 100 anomaly_opened id=order-service:elevated_error_rate severity=warning",
+    "t= 100 anomaly_opened id=user-service:elevated_error_rate severity=warning",
+    "t= 103 diagnosis service=order-service cause=order-service local behavior confidence=low status=diagnosed",
+    "t= 103 diagnosis service=user-service cause=insufficient evidence confidence=low status=insufficient_evidence",
+    "t= 112 policy service=order-service allowed=False reason=confidence_low_not_in_allowlist",
+    "t= 112 policy service=user-service allowed=False reason=status_insufficient_evidence",
+    "t= 123 diagnosis service=order-service cause=user-service is failing or degraded confidence=medium status=diagnosed",
+    "t= 123 diagnosis service=user-service cause=user-service is failing or degraded confidence=medium status=diagnosed",
+    "t= 127 policy service=order-service allowed=False reason=confidence_medium_not_in_allowlist",
+    "t= 127 policy service=user-service allowed=False reason=confidence_medium_not_in_allowlist"
+  ]
+}

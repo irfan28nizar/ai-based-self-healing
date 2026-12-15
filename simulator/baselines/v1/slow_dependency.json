@@ -1,0 +1,39 @@
+{
+  "failed_checks": [],
+  "known_failure": null,
+  "metrics": {
+    "abstentions": 4,
+    "anomalies_opened": 2,
+    "assessment": "detected",
+    "detection_delay_seconds": 30,
+    "diagnosis_delay_seconds": 33,
+    "diagnosis_events": 4,
+    "false_actions": 0,
+    "insufficient_evidence_share": 0.25,
+    "missed_detections": 0,
+    "proposals_created": 0,
+    "time_to_proposal_seconds": null,
+    "time_to_recovery_seconds": 150
+  },
+  "outcome": "pass",
+  "scenario": "slow_dependency",
+  "simulated": true,
+  "timeline": [
+    "t=  60 fault service=payment mode=slow",
+    "t=  90 anomaly_opened id=order-service:elevated_latency severity=warning",
+    "t=  90 anomaly_opened id=payment-service:elevated_latency severity=warning",
+    "t=  93 diagnosis service=order-service cause=payment-service is failing or degraded confidence=medium status=diagnosed",
+    "t=  93 diagnosis service=payment-service cause=payment-service is failing or degraded confidence=medium status=diagnosed",
+    "t=  97 policy service=order-service allowed=False reason=confidence_medium_not_in_allowlist",
+    "t=  97 policy service=payment-service allowed=False reason=confidence_medium_not_in_allowlist",
+    "t= 300 fault service=payment mode=clear",
+    "t= 423 diagnosis service=order-service cause=order-service local behavior confidence=low status=diagnosed",
+    "t= 423 diagnosis service=payment-service cause=insufficient evidence confidence=low status=insufficient_evidence",
+    "t= 427 policy service=order-service allowed=False reason=confidence_low_not_in_allowlist",
+    "t= 427 policy service=payment-service allowed=False reason=status_insufficient_evidence",
+    "t= 450 anomaly_resolved id=order-service:elevated_latency",
+    "t= 450 anomaly_resolved id=payment-service:elevated_latency",
+    "t= 453 diagnosis_cleared service=order-service",
+    "t= 453 diagnosis_cleared service=payment-service"
+  ]
+}
