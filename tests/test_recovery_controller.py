@@ -238,8 +238,9 @@ async def test_approved_proposal_executes_allowlisted_action(monkeypatch):
     async def fake_call_action(*_args, **_kwargs):
         return True
 
-    async def fake_query(*_args, **_kwargs):
-        return 1.0  # postcondition satisfied on first poll
+    async def fake_query(expression, *_args, **_kwargs):
+        # Healthy: target is up and its 5xx ratio is 0 (postcondition satisfied).
+        return 1.0 if expression.startswith("up{") else 0.0
 
     monkeypatch.setattr(controller, "call_action", fake_call_action)
     monkeypatch.setattr(controller, "query_prometheus", fake_query)
@@ -261,7 +262,9 @@ async def test_approved_proposal_executes_allowlisted_action(monkeypatch):
         p = controller.proposals[proposal_id]
         assert p["status"] == "succeeded"
         assert p["result"] == "succeeded"
-        assert p["verification_evidence"]["observed"] == 1.0
+        # Observed 5xx ratio equals the target (0.0), and the target is up.
+        assert p["verification_evidence"]["observed"] == 0.0
+        assert p["verification_evidence"]["observed_liveness"] == 1.0
         # Cooldown was set after the action completed.
         assert "clear_payment_failure" in controller.cooldowns
         # Audit trail must include key lifecycle events.

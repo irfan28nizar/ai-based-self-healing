@@ -59,30 +59,52 @@ PROPOSAL_RETENTION = 200
 DRY_RUN_CLOSE_AFTER_INTERVALS = 2
 ACTIVE_STATUSES = ("dry_run", "pending", "approved", "executing")
 
+# Postcondition (F3): the target's own 5xx ratio over a short window must be 0
+# while its scrape target is up. `up` alone cannot show recovery because injected
+# failures keep /metrics reachable. No traffic in the window, or a missing
+# series, yields no sample and so can never count as recovery. A separate
+# liveness query reads `up` so a target that is down is an observed failure
+# rather than missing data. The window must fit inside RC_VERIFY_WINDOW_SECONDS,
+# since old failures age out of it first.
+POSTCONDITION_WINDOW = "30s"
+POSTCONDITION_QUERY_TEMPLATE = (
+    '(sum(increase(http_requests_total{{service="{service}",status_code=~"5.."}}[{window}])) or vector(0))'
+    ' / sum(increase(http_requests_total{{service="{service}"}}[{window}]))'
+    ' and on() (up{{job="{service}"}} == 1)'
+)
+
+
+def postcondition_query(service: str) -> str:
+    return POSTCONDITION_QUERY_TEMPLATE.format(service=service, window=POSTCONDITION_WINDOW)
+
+
 ACTION_REGISTRY: dict[str, dict[str, Any]] = {
     "clear_payment_failure": {
         "action_id": "clear_payment_failure",
         "target_service": "payment-service",
         "endpoint": "/admin/failure",
         "payload": {"enabled": False},
-        "postcondition_query": 'up{job="payment-service"}',
-        "postcondition_target": 1.0,
+        "liveness_query": 'up{job="payment-service"}',
+        "postcondition_query": postcondition_query("payment-service"),
+        "postcondition_target": 0.0,
     },
     "clear_user_failure": {
         "action_id": "clear_user_failure",
         "target_service": "user-service",
         "endpoint": "/admin/failure",
         "payload": {"enabled": False},
-        "postcondition_query": 'up{job="user-service"}',
-        "postcondition_target": 1.0,
+        "liveness_query": 'up{job="user-service"}',
+        "postcondition_query": postcondition_query("user-service"),
+        "postcondition_target": 0.0,
     },
     "clear_order_failure": {
         "action_id": "clear_order_failure",
         "target_service": "order-service",
         "endpoint": "/admin/failure",
         "payload": {"enabled": False},
-        "postcondition_query": 'up{job="order-service"}',
-        "postcondition_target": 1.0,
+        "liveness_query": 'up{job="order-service"}',
+        "postcondition_query": postcondition_query("order-service"),
+        "postcondition_target": 0.0,
     },
 }
 
@@ -291,7 +313,9 @@ class Controller:
             results = payload["data"].get("result", [])
             if not results:
                 return None
-            return float(results[0]["value"][1])
+            value = float(results[0]["value"][1])
+            # 0/0 (no traffic) is NaN: not an observation, never recovery.
+            return None if value != value else value
         except Exception:
             return None
 
@@ -543,13 +567,23 @@ class Controller:
         # for the whole window (F7). unknown: it could not be observed at all.
         result = "unknown"
         last_value: float | None = None
+        last_alive: float | None = None
         while self._now() < deadline:
             await self._sleep(self.cfg.verify_poll_seconds)
-            value = await self.query_prometheus(action_def["postcondition_query"])
+            alive = await self.query_prometheus(action_def["liveness_query"])
+            ratio = await self.query_prometheus(action_def["postcondition_query"])
+            if alive is not None and alive != 1.0:
+                # The target is observably down: the postcondition is false.
+                value: float | None = alive
+                ok = False
+            else:
+                value = ratio
+                ok = ratio is not None and ratio == action_def["postcondition_target"]
             last_value = value
+            last_alive = alive
             if value is not None:
                 result = "failed"
-                if value == action_def["postcondition_target"]:
+                if ok:
                     result = "succeeded"
                     break
 
@@ -558,8 +592,10 @@ class Controller:
         proposal["completed_at"] = iso(self._now())
         proposal["verification_evidence"] = {
             "query": action_def["postcondition_query"],
+            "liveness_query": action_def["liveness_query"],
             "target": action_def["postcondition_target"],
             "observed": last_value,
+            "observed_liveness": last_alive,
             "window_seconds": self.cfg.verify_window_seconds,
         }
         self.cooldowns[proposal["action_id"]] = self._now()

@@ -1,9 +1,7 @@
 name = "verification_masks_refailure"
-description = "The clear call succeeds, then the same failure is re-injected two seconds later. Verification checks up{job=...}, which injected failures never change, so it reports succeeded while the service is failing again (F3)."
+description = "The clear call succeeds, then the same failure is re-injected two seconds later. Verification must not report succeeded while the service is failing again (F3: it used to check only up{job=...}, which injected failures never change)."
 duration_seconds = 400
 traffic = { orders_per_second = 2 }
-known_failure = "F3"
-finding = "Verification uses scrape health (up==1). Injected failures keep /metrics reachable, so the postcondition is true before, during and after the failure and the result is succeeded regardless of application health."
 
 [[faults]]
 at = 60
