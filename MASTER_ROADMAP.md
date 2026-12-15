@@ -2,7 +2,7 @@
 
 **Purpose:** This is the single starting document for anyone continuing the project. It records the current implementation, architecture, repository layout, technology choices, eight-phase roadmap, boundaries, and a copy-ready continuation prompt.
 
-**Status at handoff (updated 2026-12-15):** Phases 1–5 are implemented in the local demo. The latest recorded test run was `python3 -m pytest -q` with **20 passed** (Python 3.9.6 locally; the container uses 3.12). Phase 6 has a written plan (`PHASE6_PLAN.md`) but no code, and its decisions D1–D7 were confirmed on 2026-12-15. Phases 7–8 are a proposed direction, not approved requirements; confirm scope before building them. Known Phase 5 defects are listed in section 8.
+**Status at handoff (updated 2026-12-15):** Phases 1–6 are implemented in the local demo (Phase 6 except the optional live calibration, slice 6.6). The latest recorded test run was `python -m pytest -q` with **131 passed** on Python 3.12 with the pinned versions, and CI runs the same suite on every push and pull request. Phase 7 and 8 below are a proposed direction, not approved requirements; confirm scope before building them. Eleven defects found by the twin or the Phase 5 review were fixed; F12 (analyzer onset lag) and an unvalidated-PromQL risk remain open (section 8).
 
 ## 1. Project objective
 
@@ -84,7 +84,10 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 ├── PHASE3_PLAN.md                    # Historical Phase 3 design/acceptance plan
 ├── PHASE4_PLAN.md                    # Phase 4 scope and implementation record
 ├── PHASE5_PLAN.md                    # Phase 5 guarded recovery design and record
-├── PHASE6_PLAN.md                    # Phase 6 digital twin plan (proposed, uncommitted)
+├── PHASE6_PLAN.md                    # Phase 6 digital twin plan, progress ticks and slice notes
+├── requirements-dev.txt              # Pinned test dependencies
+├── pytest.ini
+├── .github/workflows/tests.yml       # Test-only CI
 ├── Dockerfile
 ├── docker-compose.yml                # Local service topology and settings
 ├── requirements.txt                  # Runtime Python dependencies
@@ -96,13 +99,22 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 │   ├── anomaly_detector/main.py      # Phase 3 detector
 │   ├── root_cause_analyzer/main.py   # Phase 4 read-only RCA
 │   └── recovery_controller/main.py   # Phase 5 guarded recovery
+├── simulator/                        # Phase 6 digital twin (never shipped in the image)
+│   ├── world.py, metrics.py          # Tick engine and in-memory Prometheus stand-in
+│   ├── harness.py, clock.py          # Real components on a virtual clock
+│   ├── scenarios/*.toml              # 21 scenarios with [expect] blocks
+│   ├── baselines/v1/                 # Checked-in baseline summaries
+│   └── report.py, cli.py             # Reports and `python -m simulator`
 ├── monitoring/
 │   ├── prometheus.yml
 │   └── grafana/                      # Provisioning and dashboard JSON
 ├── tests/
-│   ├── test_anomaly_detector.py
-│   ├── test_recovery_controller.py
-│   └── test_root_cause_analyzer.py
+│   ├── test_anomaly_detector.py, test_detector_recent_window.py
+│   ├── test_recovery_controller.py, test_recovery_fixes.py
+│   ├── test_root_cause_analyzer.py, test_order_service.py
+│   ├── test_characterization.py + golden/   # Pins behaviour across refactors
+│   ├── test_seams.py
+│   └── test_simulator_*.py                  # World, harness, scenarios, reports, isolation
 └── sources/                          # Synced reference files; treat as read-only
 ```
 
@@ -169,11 +181,17 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 
 **Acceptance gaps (not yet met):** the audit record does not capture the approver; the registry has no preconditions, timeout or maximum attempts; a failed verification does not block further action beyond the cooldown; `failed` is only reported when the HTTP call fails, never when verification fails.
 
-### Phase 6 — Digital twin and recovery simulation — PLANNED (see `PHASE6_PLAN.md`, decisions D1–D7 confirmed 2026-12-15)
+### Phase 6 — Digital twin and recovery simulation — IMPLEMENTED (optional slice 6.6 calibration not done; see `PHASE6_PLAN.md`)
 
 **Goal:** Exercise incident and recovery policies against a safe model before applying them to the live demo.
 
-**Detailed plan:** `PHASE6_PLAN.md` defines slices 6.-1 to 6.6, a TOML scenario format, an 18-scenario catalogue and isolation tests. It proposes extracting pure decision functions, an injectable clock and config objects (slice 6.0) so the twin runs the real detector, analyzer and controller logic, and fixing Phase 5 findings F1–F5 afterwards, each driven by a failing scenario. It needs Python 3.11+ (`tomllib`) and a pinned `requirements-dev.txt`.
+**Delivered:** `simulator/` runs the real detector, analyzer and controller against a deterministic model of the three-service graph on a virtual clock, replacing only I/O. It has 21 TOML scenarios with expectations, a metric store with windowed `increase()` and p95, JSON and Markdown reports, a checked-in baseline, `python -m simulator {list,run,baseline,compare}` with `--set section.key=value` sweeps, and isolation tests (no network imports, network calls patched to raise, action adapter limited to `/admin/failure {"enabled": false}`). Everything it emits is labelled simulated. Slice notes and the full findings are in `PHASE6_PLAN.md`.
+
+**Use it:** `python -m simulator run` (reports go to the git-ignored `simulator/out/`), `python -m simulator compare` (fails on any drift from the baseline), `python -m simulator compare --set detector.alert_for_seconds=10` (what-if). A behaviour change must update the baseline deliberately with `python -m simulator baseline`.
+
+**Limitations:** the twin never executes PromQL, so a wrong live query is invisible to it; p95 uses raw observations rather than histogram buckets; `increase()` has no edge extrapolation; evaluation phase offsets are fixed. Assert thresholds and ordering, not exact counts.
+
+**Original plan notes:**
 
 **Suggested model:** A small deterministic simulator of the current user → order → payment graph. Represent service availability, latency, error rates, dependency edges, detection delay, recovery action delay, cooldown, and expected postconditions. Keep the model separate from live services and use scenario definitions checked into the project.
 
@@ -228,7 +246,7 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 
 ## 6. Target architecture evolution
 
-Phases 5–8 may add these components, in order and only when accepted:
+Phases 7–8 may add the remaining components (store, offline evaluation, authentication), in order and only when accepted:
 
 ```mermaid
 flowchart LR
@@ -258,32 +276,32 @@ This is a future sketch, not current code. The simulator must not reach live act
 - The workspace is `/Users/naurinnizar/final_year/p5`, a Git repository (branch `main`, remote `origin` at `irfan28nizar/ai-based-self-healing`). `PHASE6_PLAN.md` is not yet committed. Confirm the path and Git state before assuming either.
 - Preserve Phases 1–5. Do not rebuild them just because the next workspace or assistant is new.
 - Before coding, inspect the actual tree and current tests.
-- The next work is Phase 6, starting with slice 6.-1 (setup, CI, F9 fix), then slice 6.0 (behaviour-preserving seams). Keep dry-run/default-off behavior. Do not add Docker socket access or arbitrary command execution, and never let the simulator call live services.
-- Use a Python 3.12 virtual environment with the versions pinned in `requirements.txt`; the system Python is 3.9.6 and local package versions differ from the pins.
-- Run `python3 -m pytest -q` after code changes. The last recorded run had 20 passing tests; update this baseline if tests or behavior change.
+- Phase 6 is implemented. Before Phase 7, run the live Compose stack once to validate the PromQL the twin cannot check (the controller's F3 postcondition and the detector's recent-window queries) and optionally complete slice 6.6. Keep dry-run/default-off behavior. Do not add Docker socket access or arbitrary command execution, and never let the simulator call live services.
+- Use a Python 3.12 virtual environment (`python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt`); the system Python is 3.9.6. Work on one branch and PR per slice; CI must pass before merging.
+- Run `.venv/bin/python -m pytest -q` after code changes. The last recorded run had 131 passing tests; update this baseline if tests or behavior change. Characterization goldens (`UPDATE_GOLDEN=1`) and the simulator baseline are regenerated only deliberately, with the diff reviewed.
 - Mark planned decisions, assumptions, and risks clearly. Update this roadmap and README when a phase is completed.
 
 ## 8. Known defects and open work
 
-Confirmed by reading the code (F1 also reproduced with a probe script). Fix these through Phase 6 slice 6.5 unless the owner decides otherwise.
+F1–F11 were fixed in Phase 6 (each driven by a failing twin scenario; see the slice notes in `PHASE6_PLAN.md`). Statuses below.
 
 | ID | Defect | Location |
 | --- | --- | --- |
-| F1 | Dry-run creates a new proposal on every 15 s evaluation (gate 6 ignores `dry_run`); proposals dict is unbounded. | `recovery_controller/main.py` gate 6 |
-| F2 | An unapproved `pending` proposal is never expired and blocks new proposals for that action. | `evaluate()` expiry sweep checks only `approved` |
-| F3 | Verification uses `up == 1`, which injected failures never change, so it passes on the first poll. | `ACTION_REGISTRY` postconditions |
-| F4 | Injected failures yield `medium` confidence; the default allowlist is `high`, so the README demo creates no proposal. | analyzer vs `RC_ALLOWED_CONFIDENCE` |
-| F5 | `RC_KILL_SWITCH` is read once at import, so it cannot be flipped without a restart. | module-level constant |
-| F6 | Each service's diagnosis includes hypotheses for every dependency, so a user-service anomaly can lead with "payment-service is failing", and the controller would propose the payment action. | `root_cause_analyzer/main.py` `make_diagnosis` |
-| F7 | A verification timeout is reported `unknown`, never `failed`. | `Controller.execute` |
-| F8 | The task that runs an approved action is not retained and can be garbage-collected. | `approve_proposal` |
+| F1 | Dry-run creates a new proposal on every 15 s evaluation (gate 6 ignores `dry_run`); proposals dict is unbounded. **Fixed in slice 6.5.** Dry-run proposals count as active, close with their incident, and memory is bounded. | `recovery_controller/main.py` gate 6 |
+| F2 | An unapproved `pending` proposal is never expired and blocks new proposals for that action. **Fixed in slice 6.5.** Unapproved proposals now expire. | `evaluate()` expiry sweep checks only `approved` |
+| F3 | Verification uses `up == 1`, which injected failures never change, so it passes on the first poll. **Fixed in slice 6.5.** Verification needs the target's 5xx ratio 0 over 30 s and `up` 1; live PromQL not yet validated. | `ACTION_REGISTRY` postconditions |
+| F4 | Injected failures yield `medium` confidence; the default allowlist is `high`, so the README demo creates no proposal. **Resolved by decision D8:** defaults kept; README demo and compose comment corrected. | analyzer vs `RC_ALLOWED_CONFIDENCE` |
+| F5 | `RC_KILL_SWITCH` is read once at import, so it cannot be flipped without a restart. **Fixed in slice 6.5.** `POST /kill-switch` at runtime, audited. | module-level constant |
+| F6 | Each service's diagnosis includes hypotheses for every dependency, so a user-service anomaly can lead with "payment-service is failing", and the controller would propose the payment action. **Fixed in slice 6.5.** Leaf-service diagnoses only consider their own evidence. | `root_cause_analyzer/main.py` `make_diagnosis` |
+| F7 | A verification timeout is reported `unknown`, never `failed`. **Fixed in slice 6.5.** `failed` vs `unknown` distinguished. | `Controller.execute` |
+| F8 | The task that runs an approved action is not retained and can be garbage-collected. **Fixed in slice 6.5.** `Controller.spawn` retains tasks. | `approve_proposal` |
 | F9 | Order-service 502 detail echoes the dependency URL, which contains the user ID. **Fixed in slice 6.-1.** | `order/main.py` |
 | F10 | A 10 s failure burst kept a dependency anomaly open for about 140 s because rules used only a 2 m window, defeating the 20 s debounce. **Fixed in slice 6.5** with a 15 s recent-window gate. | detector rules |
 | F11 | After a fault clears, anomalies lingered and the analyzer drifted to `order-service local behavior`. **Fixed in slice 6.5** (recovery now about 60 s instead of 150 s). | detector rules |
 | F12 | For about 20 s at onset the analyzer reports `order-service local behavior` (low) while payment is already failing, because its 2 m failure ratio is diluted by healthy pre-fault traffic. Open; recorded in the twin as the known-failure scenario `onset_misattribution`. | `make_diagnosis` |
 
-Other open work: no tests for user/order/payment services or the controller HTTP API; no Grafana panels for `rc_*` metrics; no `requirements-dev.txt` or `pytest.ini`; README Phase 5 walkthrough does not work as written (F4).
+Other open work: the live PromQL (F3 postcondition, detector recent-window queries) has never run against a real Prometheus; a failed verification does not block further action beyond the cooldown; the audit record still does not capture the approver; the action registry has no preconditions, timeout or attempt limit; `POST /kill-switch` is unauthenticated (Phase 8); an unattended incident re-proposes after every expiry; no tests for the user and payment services; no Grafana panels for `rc_*` metrics.
 
 ### Copy-ready continuation prompt
 
-> Continue the AI-Based Self-Healing System from this workspace. First read `AGENTS.md`, `MASTER_ROADMAP.md` (especially section 8), `README.md`, `PHASE5_PLAN.md`, and `PHASE6_PLAN.md`. Preserve the implemented Phases 1–5 and treat `sources/` as read-only. Inspect the current files and tests before changing anything. The next stage is Phase 6 (digital twin); start with slice 6.-1 (setup, CI, F9 fix), then slice 6.0, with characterization tests written first and all 20 existing tests unchanged. Never add arbitrary command execution or Docker socket access, and never let the simulator reach live services. Run `python3 -m pytest -q` in a Python 3.12 environment after changes and report changed files, behavior, test results, and remaining risks.
+> Continue the AI-Based Self-Healing System from this workspace. First read `AGENTS.md`, `MASTER_ROADMAP.md` (especially section 8), `README.md`, and `PHASE6_PLAN.md` (slice notes). Preserve the implemented Phases 1–6 and treat `sources/` as read-only. Inspect the current files and tests before changing anything. Phase 6 (digital twin) is done except optional live calibration. Next: validate the new PromQL against a live Compose run, decide F12, then confirm Phase 7 scope with the owner before building it. Use the twin (`python -m simulator compare`) to evidence any behaviour change, one branch and PR per slice. Never add arbitrary command execution or Docker socket access, and never let the simulator reach live services. Run `.venv/bin/python -m pytest -q` in a Python 3.12 environment after changes and report changed files, behavior, test results, and remaining risks.
