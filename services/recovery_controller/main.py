@@ -19,6 +19,9 @@ from pydantic import BaseModel
 
 from services.shared.clock import Clock
 from services.shared.observability import metrics_response
+from services.shared.versioning import stamp
+
+RULES_VERSION = "controller-rules.1"
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger(__name__)
@@ -457,6 +460,8 @@ class Controller:
             "diagnosis_ids": diagnosis.get("related_anomaly_ids", []),
             "confidence": leading.get("confidence"),
             "cause": leading.get("cause"),
+            "cause_code": leading.get("cause_code"),
+            **stamp(RULES_VERSION, self.cfg),
             "status": "dry_run" if self.cfg.dry_run else "pending",
             "dry_run": self.cfg.dry_run,
             "created_at": iso(self._now()),
@@ -760,6 +765,7 @@ class Controller:
     def snapshot(self) -> dict[str, Any]:
         return {
             "controller_status": "healthy" if self.healthy else "unhealthy",
+            **stamp(RULES_VERSION, self.cfg),
             "dry_run": self.cfg.dry_run,
             "kill_switch": self.cfg.kill_switch,
             "last_successful_evaluation": self.last_successful_evaluation,

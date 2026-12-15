@@ -16,6 +16,9 @@ from prometheus_client import Counter, Gauge
 
 from services.shared.clock import Clock
 from services.shared.observability import metrics_response
+from services.shared.versioning import stamp
+
+RULES_VERSION = "rca-rules.1"
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger(__name__)
@@ -218,6 +221,7 @@ class Analyzer:
             if down_evidence:
                 hypotheses.append({
                     "cause": f"{dependency} is unavailable",
+                    "cause_code": f"dependency_unavailable:{dependency}",
                     "rank": 1,
                     "confidence": "high",
                     "explanation": f"Order calls to {dependency} are failing while Prometheus reports its target down.",
@@ -239,6 +243,7 @@ class Analyzer:
                     evidence.append(self.evidence("dependency target availability", target, "1 means scrape reachable", f'up{{job="{dependency}"}}', dependency))
                 hypotheses.append({
                     "cause": f"{dependency} is failing or degraded",
+                    "cause_code": f"dependency_degraded:{dependency}",
                     "rank": 1,
                     "confidence": "medium",
                     "explanation": f"Order-service telemetry shows elevated failures or latency on calls to {dependency}; this supports a dependency-side hypothesis but does not prove causality for individual requests.",
@@ -250,6 +255,7 @@ class Analyzer:
         if service_target == 0:
             hypotheses.append({
                 "cause": f"{service} is unavailable",
+                "cause_code": f"target_unavailable:{service}",
                 "rank": 1,
                 "confidence": "high",
                 "explanation": "Prometheus reports the affected service target as unavailable.",
@@ -262,6 +268,7 @@ class Analyzer:
             )
             hypotheses.append({
                 "cause": "order-service local behavior" if downstream_known_healthy else "insufficient evidence",
+                "cause_code": "local_behavior:order-service" if downstream_known_healthy else "insufficient_evidence",
                 "rank": 1,
                 "confidence": "low",
                 "explanation": "Order service is the leading low-confidence hypothesis because both dependencies are reachable and have enough normal call traffic." if downstream_known_healthy else "The order service has an active anomaly, but there is not enough dependency traffic and health evidence to localize its cause.",
@@ -271,6 +278,7 @@ class Analyzer:
         if not hypotheses:
             hypotheses.append({
                 "cause": "insufficient evidence",
+                "cause_code": "insufficient_evidence",
                 "rank": 1,
                 "confidence": "low",
                 "explanation": "An anomaly is active, but available traffic and health signals do not distinguish a likely cause.",
@@ -287,6 +295,7 @@ class Analyzer:
             ]
             hypotheses.append({
                 "cause": "multiple service targets unavailable",
+                "cause_code": "multiple_targets_unavailable",
                 "rank": 1,
                 "confidence": "medium",
                 "explanation": "Several services are unreachable at once; the shared cause is uncertain and needs operator review.",
@@ -304,6 +313,7 @@ class Analyzer:
             "status": "diagnosed" if hypotheses[0]["cause"] != "insufficient evidence" else "insufficient_evidence",
             "related_anomaly_ids": [a.get("id") for a in anomalies],
             "updated_at": iso(self._now()),
+            **stamp(RULES_VERSION, cfg),
             "hypotheses": hypotheses,
             "missing_evidence": sorted(set(missing)),
         }
@@ -352,6 +362,7 @@ class Analyzer:
         cfg = self.cfg
         return {
             "analyzer_status": "healthy" if self.healthy else "unhealthy",
+            **stamp(RULES_VERSION, cfg),
             "diagnoses_stale": not self.healthy,
             "last_successful_evaluation": self.last_successful_evaluation,
             "window": cfg.window,

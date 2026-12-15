@@ -1,7 +1,9 @@
 {
+  "config_hash": "559c0c4a",
   "hypotheses": [
     {
       "cause": "multiple service targets unavailable",
+      "cause_code": "multiple_targets_unavailable",
       "confidence": "medium",
       "evidence": [
         {
@@ -28,6 +30,7 @@
   "related_anomaly_ids": [
     "order-service:target_unavailable"
   ],
+  "rules_version": "rca-rules.1",
   "service": "order-service",
   "status": "diagnosed",
   "updated_at": "2026-12-01T00:00:00Z"

@@ -1,23 +1,27 @@
 {
   "active": [
     {
+      "config_hash": "3eb35185",
       "explanation": "dependency failures=2.0; threshold=2 in 2m; failures in last 15s=2.0.",
       "first_seen": "2026-12-01T00:00:00Z",
       "id": "order-service:dependency_failures",
       "last_seen": "2026-12-01T00:00:00Z",
       "resolved_at": null,
       "rule": "dependency_failures",
+      "rules_version": "detector-rules.1",
       "service": "order-service",
       "severity": "warning",
       "status": "active"
     },
     {
+      "config_hash": "3eb35185",
       "explanation": "p95=1.000s; threshold=1.000s over 2m; p95 over last 15s=1.000s.",
       "first_seen": "2026-12-01T00:00:00Z",
       "id": "payment-service:elevated_latency",
       "last_seen": "2026-12-01T00:00:00Z",
       "resolved_at": null,
       "rule": "elevated_latency",
+      "rules_version": "detector-rules.1",
       "service": "payment-service",
       "severity": "warning",
       "status": "active"

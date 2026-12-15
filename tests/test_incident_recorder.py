@@ -346,3 +346,36 @@ def test_decisions_are_recorded_only_when_they_change():
     controller._note_decision("order-service", "proposed", "clear_payment_failure", T0)
     controller._note_decision("user-service", "denied", "confidence_medium_not_in_allowlist", T0)
     assert [d["outcome"] for d in controller.decisions] == ["denied", "proposed", "denied"]
+
+
+def test_recorder_stores_cause_codes_and_the_versions_that_produced_them():
+    recorder, clock, world = make()
+    stamp = {"rules_version": "rca-rules.1", "config_hash": "559c0c4a"}
+    anomaly_payload = anomaly(rec.iso(clock.now()))
+    anomaly_payload.update(rules_version="detector-rules.1", config_hash="3eb35185")
+    world.active = [anomaly_payload]
+    d = diagnosis()
+    d.update(stamp)
+    d["hypotheses"][0]["cause_code"] = "dependency_degraded:payment-service"
+    world.diagnoses = [d]
+    poll_for(recorder, clock, 20)
+    snap = recorder.current["diagnosis_snapshots"][0]
+    assert snap["cause_code"] == "dependency_degraded:payment-service"
+    assert snap["rules_version"] == "rca-rules.1" and snap["config_hash"] == "559c0c4a"
+    assert recorder.current["anomalies"][0]["rules_version"] == "detector-rules.1"
+
+
+def test_unexpected_code_and_version_shapes_are_dropped():
+    assert rec._code("dependency_degraded:payment-service") == "dependency_degraded:payment-service"
+    assert rec._code("DROP TABLE; --") is None and rec._code(5) is None
+    assert rec._stamp({"rules_version": "rca rules!", "config_hash": "zzzz"}) == {"rules_version": None, "config_hash": None}
+
+
+def test_each_distinct_component_version_is_listed_once_when_rules_change_mid_incident():
+    recorder, clock, world = make()
+    world.active = [anomaly(rec.iso(clock.now()))]
+    poll_for(recorder, clock, 20)
+    incident = recorder.current
+    for version in ("rca-rules.1", "rca-rules.1", "rca-rules.2"):
+        recorder._note_versions(incident, "analyzer", {"rules_version": version, "config_hash": "559c0c4a"})
+    assert incident["versions"]["analyzer"] == ["rca-rules.1@559c0c4a", "rca-rules.2@559c0c4a"]

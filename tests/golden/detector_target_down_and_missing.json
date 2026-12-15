@@ -1,23 +1,27 @@
 {
   "active": [
     {
+      "config_hash": "3eb35185",
       "explanation": "Prometheus target is missing or `up` is 0.",
       "first_seen": "2026-12-01T00:00:00Z",
       "id": "order-service:target_unavailable",
       "last_seen": "2026-12-01T00:00:00Z",
       "resolved_at": null,
       "rule": "target_unavailable",
+      "rules_version": "detector-rules.1",
       "service": "order-service",
       "severity": "critical",
       "status": "active"
     },
     {
+      "config_hash": "3eb35185",
       "explanation": "Prometheus target is missing or `up` is 0.",
       "first_seen": "2026-12-01T00:00:00Z",
       "id": "payment-service:target_unavailable",
       "last_seen": "2026-12-01T00:00:00Z",
       "resolved_at": null,
       "rule": "target_unavailable",
+      "rules_version": "detector-rules.1",
       "service": "payment-service",
       "severity": "critical",
       "status": "active"

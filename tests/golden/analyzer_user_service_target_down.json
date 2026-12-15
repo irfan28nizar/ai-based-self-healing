@@ -1,7 +1,9 @@
 {
+  "config_hash": "559c0c4a",
   "hypotheses": [
     {
       "cause": "user-service is unavailable",
+      "cause_code": "target_unavailable:user-service",
       "confidence": "high",
       "evidence": [
         {
@@ -23,6 +25,7 @@
   "related_anomaly_ids": [
     "user-service:target_unavailable"
   ],
+  "rules_version": "rca-rules.1",
   "service": "user-service",
   "status": "diagnosed",
   "updated_at": "2026-12-01T00:00:00Z"
