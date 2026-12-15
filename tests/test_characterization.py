@@ -220,7 +220,7 @@ def test_controller_policy_decisions_are_stable(monkeypatch, ids):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("outcome", ["succeeded", "unknown", "call_failed"])
+@pytest.mark.parametrize("outcome", ["succeeded", "unknown", "call_failed", "verification_failed"])
 async def test_controller_lifecycle_is_stable(monkeypatch, ids, outcome):
     monkeypatch.setattr(rc_main, "DRY_RUN", False)
     monkeypatch.setattr(rc_main, "KILL_SWITCH", False)
@@ -246,7 +246,8 @@ async def test_controller_lifecycle_is_stable(monkeypatch, ids, outcome):
         return outcome != "call_failed"
 
     async def fake_query(expression):
-        return 1.0 if outcome == "succeeded" else 0.0
+        # unknown: the postcondition cannot be observed; verification_failed: observed false.
+        return {"succeeded": 1.0, "verification_failed": 0.0}.get(outcome)
 
     monkeypatch.setattr(controller, "read_diagnoses", fake_read)
     monkeypatch.setattr(controller, "call_action", fake_call)

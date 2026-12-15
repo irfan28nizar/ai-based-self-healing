@@ -38,7 +38,7 @@
     },
     {
       "action_id": "clear_payment_failure",
-      "detail": "postcondition observed=0.0 target=1.0",
+      "detail": "postcondition observed=None target=1.0",
       "event": "unknown",
       "proposal_id": "id0001",
       "record_id": "id0006",
@@ -78,7 +78,7 @@
       "status": "unknown",
       "target_service": "payment-service",
       "verification_evidence": {
-        "observed": 0.0,
+        "observed": null,
         "query": "up{job=\"payment-service\"}",
         "target": 1.0,
         "window_seconds": 10

@@ -1,0 +1,88 @@
+{
+  "audit": [
+    {
+      "action_id": "clear_payment_failure",
+      "detail": "dry_run=False cause='payment-service is unavailable'",
+      "event": "created",
+      "proposal_id": "id0001",
+      "record_id": "id0002",
+      "service": "order-service",
+      "timestamp": "2026-12-01T00:00:04Z"
+    },
+    {
+      "action_id": "clear_payment_failure",
+      "detail": "",
+      "event": "approved",
+      "proposal_id": "id0001",
+      "record_id": "id0003",
+      "service": "order-service",
+      "timestamp": "2026-12-01T00:00:07Z"
+    },
+    {
+      "action_id": "clear_payment_failure",
+      "detail": "",
+      "event": "executing",
+      "proposal_id": "id0001",
+      "record_id": "id0004",
+      "service": "order-service",
+      "timestamp": "2026-12-01T00:00:09Z"
+    },
+    {
+      "action_id": "clear_payment_failure",
+      "detail": "HTTP call succeeded; starting verification window",
+      "event": "action_called",
+      "proposal_id": "id0001",
+      "record_id": "id0005",
+      "service": "order-service",
+      "timestamp": "2026-12-01T00:00:10Z"
+    },
+    {
+      "action_id": "clear_payment_failure",
+      "detail": "postcondition observed=0.0 target=1.0",
+      "event": "failed",
+      "proposal_id": "id0001",
+      "record_id": "id0006",
+      "service": "order-service",
+      "timestamp": "2026-12-01T00:00:24Z"
+    }
+  ],
+  "calls": [
+    [
+      "payment-service",
+      "/admin/failure",
+      {
+        "enabled": false
+      }
+    ]
+  ],
+  "cooldowns": {
+    "clear_payment_failure": "2026-12-01T00:00:23+00:00"
+  },
+  "proposals": [
+    {
+      "action_id": "clear_payment_failure",
+      "approved_at": "2026-12-01T00:00:06Z",
+      "cause": "payment-service is unavailable",
+      "completed_at": "2026-12-01T00:00:22Z",
+      "confidence": "high",
+      "created_at": "2026-12-01T00:00:02Z",
+      "diagnosis_ids": [
+        "order-service:dependency_failures"
+      ],
+      "dry_run": false,
+      "expires_at": "2026-12-01T00:02:03Z",
+      "proposal_id": "id0001",
+      "result": "failed",
+      "service": "order-service",
+      "started_at": "2026-12-01T00:00:08Z",
+      "status": "failed",
+      "target_service": "payment-service",
+      "verification_evidence": {
+        "observed": 0.0,
+        "query": "up{job=\"payment-service\"}",
+        "target": 1.0,
+        "window_seconds": 10
+      }
+    }
+  ]
+}

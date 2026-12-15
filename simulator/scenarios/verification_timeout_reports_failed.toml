@@ -2,8 +2,6 @@ name = "verification_timeout_reports_failed"
 description = "The clear call succeeds but the target then crashes, so the postcondition never holds. The result must be failed, not unknown (F7)."
 duration_seconds = 400
 traffic = { orders_per_second = 2 }
-known_failure = "F7"
-finding = "A verification timeout is reported as unknown even when the postcondition is observed false for the whole window; failed is only reported when the HTTP call itself fails."
 
 [[faults]]
 at = 60

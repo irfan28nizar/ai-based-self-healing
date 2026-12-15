@@ -68,7 +68,8 @@ async def test_analyzer_observed_at_comes_from_injected_clock():
 
 
 @pytest.mark.asyncio
-async def test_controller_verification_runs_on_virtual_sleep():
+@pytest.mark.parametrize("observed,expected", [(0.0, "failed"), (None, "unknown")])
+async def test_controller_verification_runs_on_virtual_sleep(observed, expected):
     clock = VirtualClock()
     cfg = rc.ControllerConfig(dry_run=False, verify_window_seconds=20, verify_poll_seconds=5)
     controller = rc.Controller(cfg, clock)
@@ -86,7 +87,7 @@ async def test_controller_verification_runs_on_virtual_sleep():
         return True
 
     async def query(_):
-        return 0.0
+        return observed
 
     controller.read_diagnoses, controller.call_action, controller.query_prometheus = read, call, query
     await controller.evaluate()
@@ -96,7 +97,7 @@ async def test_controller_verification_runs_on_virtual_sleep():
     await controller.execute(pid)
     assert asyncio.get_running_loop().time() - started < 1  # no real waiting
     assert clock.sleeps == [5, 5, 5, 5]
-    assert controller.proposals[pid]["status"] == "unknown"
+    assert controller.proposals[pid]["status"] == expected
     await controller.close()
 
 
