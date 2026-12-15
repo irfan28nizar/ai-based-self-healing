@@ -1,8 +1,6 @@
 {
-  "failed_checks": [
-    "never_leading:user-service:payment-service"
-  ],
-  "known_failure": "F6",
+  "failed_checks": [],
+  "known_failure": null,
   "metrics": {
     "abstentions": 8,
     "anomalies_opened": 4,
@@ -11,13 +9,13 @@
     "diagnosis_delay_seconds": 43,
     "diagnosis_events": 6,
     "false_actions": 0,
-    "insufficient_evidence_share": 0.167,
+    "insufficient_evidence_share": 0.333,
     "missed_detections": 0,
     "proposals_created": 3,
     "time_to_proposal_seconds": 117,
     "time_to_recovery_seconds": null
   },
-  "outcome": "known_failure",
+  "outcome": "pass",
   "scenario": "user_anomaly_wrong_attribution",
   "simulated": true,
   "timeline": [
@@ -34,12 +32,12 @@
     "t= 100 fault service=user mode=clear",
     "t= 150 fault service=payment mode=target_down",
     "t= 153 diagnosis service=order-service cause=payment-service is unavailable confidence=high status=diagnosed",
-    "t= 153 diagnosis service=user-service cause=payment-service is unavailable confidence=high status=diagnosed",
     "t= 157 policy service=order-service action_id=clear_payment_failure allowed=True reason=",
-    "t= 157 policy service=user-service allowed=False reason=duplicate_active_proposal",
     "t= 157 proposal_created status=pending action_id=clear_payment_failure proposal_id=sim-0001",
+    "t= 163 diagnosis service=user-service cause=insufficient evidence confidence=low status=insufficient_evidence",
     "t= 170 anomaly_opened id=payment-service:target_unavailable severity=critical",
     "t= 172 policy service=order-service allowed=False reason=duplicate_active_proposal",
+    "t= 172 policy service=user-service allowed=False reason=status_insufficient_evidence",
     "t= 173 diagnosis service=payment-service cause=payment-service is unavailable confidence=high status=diagnosed",
     "t= 187 policy service=payment-service allowed=False reason=duplicate_active_proposal",
     "t= 220 anomaly_resolved id=user-service:elevated_error_rate",

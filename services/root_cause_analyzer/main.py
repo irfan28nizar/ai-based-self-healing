@@ -196,7 +196,11 @@ class Analyzer:
         hypotheses: list[dict[str, Any]] = []
         missing: list[str] = []
         observed_dependencies = 0
-        for dependency in DEPENDENCIES:
+        # Only hypotheses relevant to the service being diagnosed (F6): the order
+        # service depends on both; a leaf service is only explained by its own
+        # health and by how the order service saw calls to it.
+        scope = DEPENDENCIES if service == "order-service" else tuple(d for d in DEPENDENCIES if d == service)
+        for dependency in scope:
             target = up.get(dependency)
             total = totals.get(dependency)
             failed = failures.get(dependency, 0.0) if total is not None else None
@@ -272,7 +276,7 @@ class Analyzer:
                 "explanation": "An anomaly is active, but available traffic and health signals do not distinguish a likely cause.",
                 "evidence": [self.evidence("active service anomalies", [a.get("id") for a in anomalies], "active anomaly", "detector /anomalies")],
             })
-            if observed_dependencies == len(DEPENDENCIES) and not missing:
+            if observed_dependencies == len(scope) and not missing:
                 missing.append("No dependency failure or latency signal crossed its configured threshold.")
 
         down_services = sorted(name for name, value in up.items() if value == 0)
