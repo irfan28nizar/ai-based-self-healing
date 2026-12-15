@@ -206,6 +206,9 @@ class Controller:
         self._id_factory = id_factory
         # Runtime kill-switch state; None means "use the configured value" (F5).
         self._kill_switch_override: bool | None = None
+        # Strong references to running execution tasks (F8): the event loop only
+        # keeps weak references, so an unreferenced task can be garbage-collected.
+        self._tasks: set[asyncio.Task] = set()
         self.client = httpx.AsyncClient(timeout=REQUEST_TIMEOUT)
         self.healthy = False
         self.last_successful_evaluation: str | None = None
@@ -254,7 +257,23 @@ class Controller:
         else:
             await asyncio.sleep(seconds)
 
+    def spawn(self, coroutine) -> asyncio.Task:
+        """Run a coroutine in the background, retained until it finishes."""
+        task = asyncio.get_running_loop().create_task(coroutine)
+        self._tasks.add(task)
+        task.add_done_callback(self._task_done)
+        return task
+
+    def _task_done(self, task: asyncio.Task) -> None:
+        self._tasks.discard(task)
+        if not task.cancelled() and task.exception() is not None:
+            logger.error("Background task failed", exc_info=task.exception())
+
     async def close(self) -> None:
+        for task in list(self._tasks):
+            task.cancel()
+        if self._tasks:
+            await asyncio.gather(*self._tasks, return_exceptions=True)
         await self.client.aclose()
 
     # ------------------------------------------------------------------
@@ -789,7 +808,7 @@ async def approve_proposal(proposal_id: str) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="Proposal not found")
     except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error))
-    asyncio.create_task(controller.execute(proposal_id))
+    controller.spawn(controller.execute(proposal_id))
     return proposal
 
 
