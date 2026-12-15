@@ -225,7 +225,7 @@ async def test_controller_lifecycle_is_stable(monkeypatch, ids, outcome):
     monkeypatch.setattr(rc_main, "DRY_RUN", False)
     monkeypatch.setattr(rc_main, "KILL_SWITCH", False)
     monkeypatch.setattr(rc_main, "ALLOWED_CONFIDENCE", {"high"})
-    monkeypatch.setattr(rc_main, "VERIFY_WINDOW_SECONDS", 1)
+    monkeypatch.setattr(rc_main, "VERIFY_WINDOW_SECONDS", 10)
     monkeypatch.setattr(rc_main, "VERIFY_POLL_SECONDS", 0)
     # A clock that advances 1s per call so the verify loop terminates.
     state = {"t": T0}

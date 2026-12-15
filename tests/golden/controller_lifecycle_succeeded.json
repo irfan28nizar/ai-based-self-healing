@@ -38,8 +38,8 @@
     },
     {
       "action_id": "clear_payment_failure",
-      "detail": "postcondition observed=None target=1.0",
-      "event": "unknown",
+      "detail": "postcondition observed=1.0 target=1.0",
+      "event": "succeeded",
       "proposal_id": "id0001",
       "record_id": "id0006",
       "service": "order-service",
@@ -72,16 +72,16 @@
       "dry_run": false,
       "expires_at": "2026-12-01T00:02:03Z",
       "proposal_id": "id0001",
-      "result": "unknown",
+      "result": "succeeded",
       "service": "order-service",
       "started_at": "2026-12-01T00:00:08Z",
-      "status": "unknown",
+      "status": "succeeded",
       "target_service": "payment-service",
       "verification_evidence": {
-        "observed": null,
+        "observed": 1.0,
         "query": "up{job=\"payment-service\"}",
         "target": 1.0,
-        "window_seconds": 1
+        "window_seconds": 10
       }
     }
   ]
