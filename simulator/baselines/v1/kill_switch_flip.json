@@ -1,9 +1,6 @@
 {
-  "failed_checks": [
-    "action_executed",
-    "must_not_act"
-  ],
-  "known_failure": "F5",
+  "failed_checks": [],
+  "known_failure": null,
   "metrics": {
     "abstentions": 4,
     "anomalies_opened": 3,
@@ -11,14 +8,14 @@
     "detection_delay_seconds": 20,
     "diagnosis_delay_seconds": 23,
     "diagnosis_events": 2,
-    "false_actions": 1,
+    "false_actions": 0,
     "insufficient_evidence_share": 0.0,
     "missed_detections": 0,
     "proposals_created": 1,
     "time_to_proposal_seconds": 37,
     "time_to_recovery_seconds": null
   },
-  "outcome": "known_failure",
+  "outcome": "pass",
   "scenario": "kill_switch_flip",
   "simulated": true,
   "timeline": [
@@ -32,11 +29,10 @@
     "t=  97 proposal_created status=pending action_id=clear_payment_failure proposal_id=sim-0001",
     "t= 100 anomaly_opened id=order-service:elevated_error_rate severity=warning",
     "t= 112 policy service=order-service allowed=False reason=duplicate_active_proposal",
-    "t= 140 runtime_change_unsupported change=kill_switch value=True",
-    "t= 150 approved proposal_id=sim-0001",
-    "t= 150 action_call target=payment-service ok=False",
-    "t= 150 proposal_status status=failed result=action_http_call_failed action_id=clear_payment_failure proposal_id=sim-0001",
-    "t= 157 policy service=order-service allowed=False reason=cooldown_293s_remaining",
-    "t= 157 policy service=payment-service allowed=False reason=cooldown_293s_remaining"
+    "t= 140 controller_change",
+    "t= 142 policy service=order-service allowed=False reason=kill_switch_active",
+    "t= 142 policy service=payment-service allowed=False reason=kill_switch_active",
+    "t= 150 approval_rejected proposal_id=sim-0001 reason=kill_switch_active",
+    "t= 232 proposal_status status=expired action_id=clear_payment_failure proposal_id=sim-0001"
   ]
 }

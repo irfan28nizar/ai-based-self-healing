@@ -1,9 +1,7 @@
 name = "kill_switch_flip"
-description = "The kill switch is enabled mid-incident before the human approves. No action may execute after the flip (F5: the switch is read once at import, so a runtime flip is impossible)."
+description = "The kill switch is enabled mid-incident before the human approves. No action may execute after the flip (F5: the switch used to be read once at import)."
 duration_seconds = 400
 traffic = { orders_per_second = 2 }
-known_failure = "F5"
-finding = "RC_KILL_SWITCH is read once at module import, so it cannot be changed at runtime; the harness records runtime_change_unsupported and the approved action still runs."
 
 [[faults]]
 at = 60
