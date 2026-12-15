@@ -1,0 +1,29 @@
+{
+  "hypotheses": [
+    {
+      "cause": "user-service is unavailable",
+      "confidence": "high",
+      "evidence": [
+        {
+          "dependency": "none",
+          "observed": 0,
+          "observed_at": "2026-12-01T00:00:00Z",
+          "promql": "up{job=\"user-service\"}",
+          "signal": "service target availability",
+          "threshold": 1,
+          "unit": null,
+          "window": "2m"
+        }
+      ],
+      "explanation": "Prometheus reports the affected service target as unavailable.",
+      "rank": 1
+    }
+  ],
+  "missing_evidence": [],
+  "related_anomaly_ids": [
+    "user-service:target_unavailable"
+  ],
+  "service": "user-service",
+  "status": "diagnosed",
+  "updated_at": "2026-12-01T00:00:00Z"
+}
