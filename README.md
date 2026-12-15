@@ -40,7 +40,7 @@ The detector's thresholds can be changed in the `anomaly-detector` environment i
 
 The root-cause analyzer exposes `/health`, `/diagnoses`, and `/metrics`. It polls the detector and Prometheus every 10 seconds. `/diagnoses` returns one entry per affected service with ranked cause hypotheses, confidence bands, observed signals, PromQL, thresholds, and missing-evidence notes. Analyzer settings live in the `root-cause-analyzer` environment in `docker-compose.yml`; the default evidence window is two minutes. Its diagnosis state is in memory and clears when the analyzer restarts.
 
-Open Grafana and sign in with `admin` / `admin` for this local demo. The **Self-Healing Demo Overview** dashboard is provisioned automatically. Change the demo password before exposing Grafana outside your local machine. Prometheus retains metrics for seven days; its data and Grafana's dashboard state use Docker volumes.
+Open Grafana and sign in with `admin` / `admin` for this local demo. The **Self-Healing Demo Overview** dashboard is provisioned automatically; its lower section shows the recovery controller (health, dry-run/live mode, kill switch, held actions, proposals, denials, action results) and the incident recorder (health, open incident, sources, incidents closed by outcome). Change the demo password before exposing Grafana outside your local machine. Prometheus retains metrics for seven days; its data and Grafana's dashboard state use Docker volumes.
 
 Stop the services with:
 
