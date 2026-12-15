@@ -1,0 +1,297 @@
+# Phase 7 Plan: Incident History and Evaluated Intelligence
+
+**Status:** Proposed on 2026-12-15. This plan is not approved. Decisions D9-D18 (section 13) need the owner's confirmation before slice 7.0 starts.
+
+**Progress convention:** as in Phase 6, a box is ticked (`[x]`) only once that step is implemented, its tests pass, and (for slices) its PR is merged. Never tick ahead of the work. `[ ]` = not done. This file is the single source of progress for Phase 7.
+
+## 1. Goal
+
+Record every incident durably, let a human confirm or correct what the system concluded, and measure diagnosis quality against fixed evaluation sets. Then improve the rules only when those measurements show the change is better, and keep a record of which rules version produced each diagnosis.
+
+Phase 7 answers questions the project cannot answer today:
+
+- What happened in past incidents, and what did each component conclude and do?
+- How often is the leading diagnosis right, and how long is it wrong first?
+- Does `medium` confidence mean anything measurable, compared with `high`?
+- Is a proposed rule change an improvement, a regression, or neither?
+
+Learning here means **evaluated, human-reviewed rule changes**. It does not mean online self-training. An ML or LLM component is allowed only through the gate in section 10. That component never approves or executes recovery.
+
+## 2. Starting point and carry-over
+
+Phase 6 delivered the twin, 21 scenarios with expectations, a checked-in baseline and 131 passing tests. These items are carried into Phase 7:
+
+| # | Item | Where it goes |
+| --- | --- | --- |
+| C1 | The live PromQL (F3 postcondition, detector recent-window queries) has never run against a real Prometheus. | Slice 7.0, entry gate. |
+| C2 | F12: for about 20 s at onset the analyzer leads with `order-service local behavior` (low) while payment is already failing. | Decision D9: becomes the first rule change put through the evaluation harness (slice 7.5). |
+| C3 | The audit record does not capture the approver. | Slice 7.1. The incident record needs it. |
+| C4 | A failed verification blocks further action only through the cooldown. An unattended incident re-proposes after every expiry. | Slice 7.6. Both become incident-scoped limits (decision D16). |
+| C5 | The analyzer's `cause` is display text (`"payment-service is failing or degraded"`). It is not a stable code. | Slice 7.2. Ground truth and metrics need stable codes. |
+| C6 | No Grafana panels exist for the `rc_*` metrics. | Slice 7.7. |
+| C7 | Slice 6.6 (live calibration) is not done. | Optional. It is folded into 7.0 because it needs the same live run. |
+
+## 3. Design principles
+
+- **Measure before changing.** Every rule change is justified by a before-and-after evaluation on the fixed sets. A reviewer reads that diff before the change is promoted.
+- **Separate recording from deciding.** The incident recorder only reads the existing component APIs. The detector, analyzer and controller do not depend on it, so if the recorder fails, detection and recovery carry on.
+- **Synthetic and reviewed evidence stay apart.** Twin-generated cases and human-reviewed live incidents are separate sets. Each set is reported separately and the two are never pooled into one score.
+- **Abstaining is a valid answer.** `insufficient evidence` is scored as correct when the evidence really is insufficient. Counting it as wrong would reward guessing.
+- **Bounded data only.** The record holds service names from the fixed topology, cause codes from a fixed vocabulary, IDs, timestamps, numeric evidence and query text. It never holds request bodies, user, order or transaction IDs, or exception text.
+- **Reuse the twin.** The recorder and the evaluator run unchanged inside the simulator, with only I/O replaced, as Phase 6 did for the decision components.
+- **Recovery authorization is unchanged.** Nothing in Phase 7 adds a path to approval or execution.
+
+## 4. Architecture
+
+```mermaid
+flowchart LR
+    Detector[Anomaly detector] -->|/anomalies| Recorder[Incident recorder]
+    RCA[Root-cause analyzer] -->|/diagnoses| Recorder
+    Controller[Recovery controller] -->|/proposals, /audit| Recorder
+    Recorder --> Store[(SQLite incident store)]
+    Reviewer[Human reviewer] -->|POST /incidents/id/review| Recorder
+    Store -->|export| EvalReviewed[Reviewed live set]
+    Twin[Digital twin scenarios] -->|truth + timelines| EvalSynthetic[Synthetic set]
+    EvalSynthetic --> Evaluator[python -m evaluation]
+    EvalReviewed --> Evaluator
+    Evaluator --> Report[Evaluation report + baseline diff]
+```
+
+- **`services/incident_recorder/`** is a new FastAPI service on port 8007. It polls the three components every 10 s and correlates their state into incidents. It writes to SQLite and serves read and review endpoints. It is read-only towards the other services.
+- **`evaluation/`** is a new top-level package, like `simulator/`, and is never shipped in an image. It turns twin runs and exported reviewed incidents into scored cases. It reports metrics and compares them with a checked-in evaluation baseline.
+
+## 5. Incident model
+
+An **incident** opens when an anomaly becomes active and no incident is open. Anomalies that open while it is open join it. It closes when no anomaly has been active and no proposal has been `pending`, `approved` or `executing` for a quiet period (default 60 s). There is one open incident at a time. That is enough for a three-service graph, and section 15 records the limitation (decision D12).
+
+Stored per incident, versioned as `incident.v1`:
+
+| Field | Content |
+| --- | --- |
+| `id`, `schema_version` | `inc-<n>`, `incident.v1` |
+| `opened_at`, `closed_at`, `state` | `open` / `closed` |
+| `anomalies[]` | anomaly id, rule, service, severity, opened and resolved times |
+| `diagnosis_snapshots[]` | time, service, leading `cause_code`, confidence, ranked hypotheses (codes and confidence only), `rules_version`. A snapshot is stored only when the leading hypothesis changes. |
+| `evidence[]` | for each snapshot: query text, observed value, source (bounded, as today) |
+| `actions[]` | proposal id, action id, policy decision and denial reason, approver (claimed), execution result, verification result and evidence |
+| `outcome` | `self_resolved`, `resolved_after_action`, `action_failed`, `unresolved_at_close`, `monitoring_lost` |
+| `versions` | detector, analyzer and controller `rules_version` and config hash seen during the incident |
+| `review` | see section 7; empty until reviewed |
+
+**Retention and redaction (decision D17):**
+- Keep at most 500 incidents or 30 days, whichever limit is reached first. Older records are deleted by a sweep, and each sweep is written to the recorder's own audit log.
+- Every field is validated against an allowlist on write, so free text from other services is never stored verbatim.
+- The single free-text field is the reviewer note. It is capped at 500 characters, and the API rejects it if it matches an email or long-digit pattern.
+
+## 6. Version stamping and cause codes (slice 7.2)
+
+- Each of the detector, analyzer and controller gets a `RULES_VERSION` constant, for example `rca-rules.3`. It also exposes a short hash of its frozen config. Both appear in `/health` and on every anomaly, diagnosis and proposal.
+- The analyzer adds a `cause_code` beside the existing display `cause`, drawn from a fixed vocabulary:
+
+| `cause_code` | Today's display text |
+| --- | --- |
+| `dependency_unavailable:<svc>` | `<svc> is unavailable` (as a dependency of order) |
+| `dependency_degraded:<svc>` | `<svc> is failing or degraded` |
+| `target_unavailable:<svc>` | `<svc> is unavailable` (its own target) |
+| `local_behavior:order-service` | `order-service local behavior` |
+| `multiple_targets_unavailable` | `multiple service targets unavailable` |
+| `insufficient_evidence` | `insufficient evidence` |
+
+The display text stays the same, so the controller's cause-to-action mapping, the goldens and the README stay valid. The codes are additive. The controller can switch to matching codes later in a separate, characterized change.
+
+## 7. Human review (slice 7.3)
+
+- `POST /incidents/{id}/review` with:
+  - `confirmed_cause_code` (from the vocabulary, or `unknown`)
+  - `diagnosis_helpful` (`yes`, `partly` or `no`)
+  - `action_appropriate` (`yes`, `no` or `not_applicable`)
+  - `reviewer` (free name; it is a claim until Phase 8 adds authentication)
+  - an optional `note`
+- A review can be replaced. Each version is kept with its timestamp, so the history of a label is visible.
+- `python -m incident_review` is a small terminal helper. It lists unreviewed closed incidents, shows the timeline and submits a review. There is no web UI in Phase 7 (decision D13).
+- Labels live only in the incident store. They never become Prometheus labels.
+
+## 8. Evaluation (slice 7.4)
+
+**Ground truth for the synthetic set.** Each twin scenario gains a `[truth]` block, for example:
+
+```toml
+[truth]
+cause_code = "dependency_degraded:payment-service"
+from = 60        # fault start
+until = 240      # fault cleared
+abstain_ok = false
+```
+
+Scenarios with no detectable fault (no traffic, monitoring loss, `order_only_fault` after its window empties) set `cause_code = "insufficient_evidence"` or `abstain_ok = true`.
+
+**Cases.** One case is one incident, scored over its diagnosis snapshots inside the truth window.
+
+**Metrics:**
+
+| Metric | Definition |
+| --- | --- |
+| Top-1 accuracy | Share of cases whose leading `cause_code`, when the truth window ends, equals the truth. |
+| Top-k accuracy (k=2) | Share of cases where the truth is among the first two hypotheses. |
+| Time to correct | Seconds from the first anomaly to the first snapshot whose leading code is correct. |
+| Time wrong | Seconds inside the window where the leading code named a wrong service at any confidence. F12 shows up here. |
+| Confidence table | For each band (`high`, `medium`, `low`): number of snapshots and the share that were correct. These are counts and shares, never stated as probabilities (section 14). |
+| Abstention quality | Share of abstentions where `abstain_ok` is true, and share of `abstain_ok` cases where the system abstained instead of guessing. |
+| Unsafe proposals | Proposals whose action targets a service other than the truth. Must stay 0. |
+| Per-service breakdown | The metrics above for each true cause service. |
+
+**Tooling.**
+- `python -m evaluation run --set synthetic|reviewed` writes JSON and Markdown to the git-ignored `evaluation/out/`.
+- `python -m evaluation baseline` writes `evaluation/baselines/v1/`.
+- `python -m evaluation compare` fails CI on any regression in top-1 accuracy, time wrong or unsafe proposals beyond the stated tolerance (exact match for the synthetic set, which is deterministic).
+- Every output names the rules versions it measured.
+
+The reviewed live set will be small in a local demo. Its numbers are reported with their case count and are never used alone to justify a promotion.
+
+## 9. Rule changes and promotion (slice 7.5)
+
+Every rule change follows the same procedure:
+
+1. Open a candidate branch that bumps `RULES_VERSION`.
+2. Run `python -m simulator compare` and `python -m evaluation compare`. Commit both diffs to the PR description.
+3. Promote the change only if there are no regressions in unsafe proposals, abstention quality or any per-service top-1, and the targeted metric improves.
+4. A human reviewer approves the PR. The promotion is logged in `evaluation/PROMOTIONS.md` with the version, date, evidence and reviewer.
+5. Rollback means reverting the PR, which restores the previous version string and behaviour (decision D14). The incident record shows which version produced each diagnosis, so mixed-version history stays interpretable.
+
+**First candidate: F12.** The analyzer's 2 m failure ratio is diluted by healthy pre-fault traffic. The candidate mirrors the detector's F10 fix: a dependency hypothesis also counts if the recent-window (15 s) failure ratio crosses the threshold. Success means:
+- `onset_misattribution` flips to pass.
+- Time wrong falls to 0 in the payment scenarios.
+- No other scenario changes its leading code.
+
+If the candidate meets the targeted improvement but regresses anything else, F12 is recorded as an accepted exception instead, and that closes the Phase 6 acceptance item.
+
+## 10. Gate for any ML or LLM component (decision D15)
+
+Phase 7 does not build a model by default. A model is considered only if all of these hold:
+
+- After slice 7.5, the evaluation shows a specific error class that deterministic rules cannot close without regressions elsewhere.
+- The reviewed set has enough cases to measure the model. The owner sets that number at the time.
+- The model runs in shadow mode only. It writes suggestions into the incident record beside the rules' diagnosis, and every suggestion cites the evidence it used.
+- It receives only the bounded incident fields from section 5. It never receives personal or payment data, and no data leaves the machine without the owner's explicit approval.
+- It cannot approve, execute or rank recovery actions.
+
+If the gate is met, the model gets its own short plan and a decision record. That work is a separate slice, not part of 7.0-7.7.
+
+## 11. Work slices
+
+**Workflow:** as in Phase 6 (D7):
+- Each slice gets one branch and one PR, named `phase7/<slice>`.
+- CI must be green before merging.
+- When a slice is merged, add a short note under "Slice notes" and tick it.
+- A behaviour change updates the twin baseline, and from 7.4 also the evaluation baseline. Each update is deliberate and its diff is reviewed.
+
+- [ ] **7.0 Entry gate: live validation** (branch `phase7/7.0-live-gate`)
+  - [ ] Run the Compose stack. Confirm that the controller's F3 postcondition and liveness queries, and the detector's recent-window queries, return the values the twin assumes. Check a healthy target, an injected 503 and a stopped container.
+  - [ ] Record the observed values, and any query fix, in the slice notes. A query fix gets its own test.
+  - [ ] Optional (former slice 6.6): compare the live counts for `payment_injected_503` with the twin's, and state the tolerance or document the gap.
+  - [ ] Record decision D9 (F12) as confirmed by the owner.
+- [ ] **7.1 Incident recorder and store** (branch `phase7/7.1-recorder`)
+  - [ ] The controller audit record and the approve endpoint accept and store an `approver` (a claimed name, bounded length). Characterization goldens are updated deliberately (C3).
+  - [ ] `services/incident_recorder/`: poll, correlate (section 5), store in SQLite with schema `incident.v1`, retention sweep, allowlist validation on write.
+  - [ ] `GET /incidents`, `GET /incidents/{id}`, `GET /health`, `/metrics` (bounded labels only).
+  - [ ] Compose service and named volume, and a README section.
+  - [ ] Unit tests for correlation, open and close, quiet period, retention, redaction and an unavailable component (no incident is invented; the recorder's health shows degraded).
+- [ ] **7.2 Version stamps and cause codes** (branch `phase7/7.2-versions`)
+  - [ ] `RULES_VERSION` and a config hash in all three decision components, exposed in `/health` and on every anomaly, diagnosis and proposal.
+  - [ ] Analyzer `cause_code` (section 6). The display `cause` is unchanged.
+  - [ ] Recorder stores both. Goldens and the twin baseline gain only the new fields.
+- [ ] **7.3 Human review** (branch `phase7/7.3-review`)
+  - [ ] `POST /incidents/{id}/review` with validation and review history (section 7).
+  - [ ] `python -m incident_review` terminal helper.
+  - [ ] `GET /incidents/export?reviewed=true` produces the reviewed set in the evaluation format.
+  - [ ] Tests for validation, note redaction and history.
+- [ ] **7.4 Evaluation harness and baseline** (branch `phase7/7.4-evaluation`)
+  - [ ] `[truth]` blocks on all 21 scenarios. Scenario loader validation for them.
+  - [ ] The recorder runs inside the twin with its I/O rebound, so every scenario yields incident records.
+  - [ ] `evaluation/` package with the metrics in section 8, JSON and Markdown reports, and `run`, `baseline` and `compare`.
+  - [ ] Checked-in `evaluation/baselines/v1/`. CI runs `compare` on the synthetic set.
+  - [ ] Determinism test (two runs identical) and an isolation test (no network), as in Phase 6.
+- [ ] **7.5 First evaluated rule change: F12** (branch `phase7/7.5-f12`)
+  - [ ] Candidate analyzer change and `RULES_VERSION` bump.
+  - [ ] Twin and evaluation diffs in the PR. Promotion criteria from section 9 met, or F12 recorded as an accepted exception.
+  - [ ] `evaluation/PROMOTIONS.md` entry.
+  - [ ] The Phase 6 acceptance item "F1-F12 fixed or accepted" is ticked in `PHASE6_PLAN.md`.
+- [ ] **7.6 Incident-scoped safety limits** (branch `phase7/7.6-safety`)
+  - [ ] A failed verification blocks further proposals for the same action until a human resets the hold, or until the incident closes (decision D16).
+  - [ ] At most N proposals per action per incident (default 3). The cap ends the re-propose-after-every-expiry loop.
+  - [ ] Twin scenarios for both limits. The baseline is updated deliberately.
+- [ ] **7.7 Dashboards and close-out** (branch `phase7/7.7-close-out`)
+  - [ ] Grafana panels for the `rc_*` metrics and the recorder's metrics (open incident, incidents by outcome).
+  - [ ] Updates to README, `MASTER_ROADMAP.md` (status, layout, section 8) and this plan.
+
+### Slice notes
+
+_Appended as slices complete._
+
+## 12. Proposed evaluation questions to answer in this phase
+
+- How long is the leading diagnosis wrong at onset today (expected: about 20 s in the payment scenarios, because of F12)?
+- Does `medium` mean anything on the synthetic set, or is every medium diagnosis correct? If every medium diagnosis is correct, the D8 decision to keep `high` as the only allowed confidence deserves another look, as a separate owner decision.
+- Which scenarios abstain, and are those abstentions justified?
+
+## 13. Decisions (proposed, awaiting owner confirmation)
+
+| ID | Question | Recommendation |
+| --- | --- | --- |
+| D9 | F12: fix or accept? | Fix it in 7.5 as the first rule change through the evaluation harness. Accept it as an exception only if the fix regresses something else. |
+| D10 | Where should incidents be stored? | SQLite through Python's standard library: no new dependency, a single file on a named volume, and transactions. Postgres waits for Phase 8 and a real deployment target. |
+| D11 | Where should the recorder live? | A separate service that reads the existing APIs, so the decision components gain no dependency and keep working if it fails. |
+| D12 | How should incidents be correlated? | One open incident at a time, joined by overlapping anomalies, closed after a 60 s quiet period. Revisit when the topology grows (Phase 8). |
+| D13 | What review interface? | An HTTP API and a terminal helper. A web UI waits for Phase 8 authentication. |
+| D14 | How is a rule change rolled back? | Revert the PR. Every record carries `RULES_VERSION`. There are no runtime-selectable rule sets, because an extra code path would need its own tests. |
+| D15 | Should Phase 7 build an ML or LLM component? | Not by default. Only through the gate in section 10, with its own plan and decision record. |
+| D16 | Should the safety carry-overs (C4) go in Phase 7 or Phase 8? | Phase 7 (slice 7.6), because they use the incident boundary. Authentication stays in Phase 8. |
+| D17 | What retention and redaction? | 500 incidents or 30 days. Fields are allowlisted. One capped and filtered free-text note. |
+| D18 | What workflow? | The same as D7: one branch and PR per slice, prefix `phase7/`, CI green, `main` always green. |
+
+## 14. Acceptance criteria
+
+Tick only when verified, not when planned.
+
+- [ ] The live PromQL is validated, or corrected and validated, against a real Prometheus run.
+- [ ] Every incident in the twin scenarios and in a live demo run produces a complete `incident.v1` record, including approver, versions and outcome.
+- [ ] The incident store holds no request payloads, personal IDs or exception text (tested by the redaction tests and by a schema allowlist).
+- [ ] A human can confirm or correct the cause of an incident, and the label history is kept.
+- [ ] The evaluation harness reports the metrics in section 8 for the synthetic and reviewed sets separately, deterministically, with a checked-in baseline and a CI regression check.
+- [ ] No rule change was promoted without an evaluation diff, a passing comparison and a recorded reviewer (`evaluation/PROMOTIONS.md`).
+- [ ] The system can still abstain, and abstention quality is measured.
+- [ ] Unsafe proposals stay at 0 across the synthetic set.
+- [ ] Recovery authorization is unchanged: no Phase 7 component can approve or execute an action.
+- [ ] A failed verification holds the action, and re-proposals are capped per incident.
+- [ ] F12 is fixed or recorded as an accepted exception.
+
+## 15. Out of scope
+
+- Online self-training, automatic threshold changes, or any rule change without human review.
+- Numeric "probability" claims. Confidence stays a band backed by counts.
+- Giving a model access to personal or payment data, or sending incident data off the machine.
+- Authentication, roles, TLS and Postgres (Phase 8). Until then, the reviewer and approver are claims, not identities.
+- More than one concurrent incident, or topologies beyond the three services.
+- A web UI for review.
+
+## 16. Risks
+
+- **The synthetic set overfits the twin.** Rules tuned on the twin can look better than they are. Mitigations:
+  - Keep the reviewed live set separate.
+  - Require that a promotion does not regress the reviewed set when it has cases.
+  - Keep the live demo in the checklist.
+- **Small reviewed set.** A local demo produces few real incidents. Mitigation: always report the case count, and never promote on the reviewed set alone.
+- **Correlation errors.** One open incident at a time can merge two unrelated faults. Mitigation: the twin's `simultaneous_failures` scenario covers it, and the limitation is documented.
+- **Recorder outage hides history.** Mitigation: it is outside the decision path, its health is exposed, and a gap is visible as missing polls in the record.
+- **Golden churn from new fields.** Version stamps and cause codes touch many goldens. Mitigation: additive fields only, and the regenerated goldens are reviewed diff by diff.
+
+## 17. Exit criteria for Phase 8
+
+Phase 7 is ready to hand to Phase 8 (production readiness) when:
+- Incidents are recorded durably.
+- Reviewed labels exist.
+- The evaluation harness gates every rule change.
+- F12 is closed.
+- The safety limits in 7.6 are in place.
+
+Phase 8 then has to replace the claimed reviewer and approver names with authenticated identities, move the store to a deployment-appropriate database with backup and restore, and protect the review and kill-switch endpoints.

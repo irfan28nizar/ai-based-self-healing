@@ -2,7 +2,7 @@
 
 **Purpose:** This is the single starting document for anyone continuing the project. It records the current implementation, architecture, repository layout, technology choices, eight-phase roadmap, boundaries, and a copy-ready continuation prompt.
 
-**Status at handoff (updated 2026-12-15):** Phases 1–6 are implemented in the local demo (Phase 6 except the optional live calibration, slice 6.6). The latest recorded test run was `python -m pytest -q` with **131 passed** on Python 3.12 with the pinned versions, and CI runs the same suite on every push and pull request. Phase 7 and 8 below are a proposed direction, not approved requirements; confirm scope before building them. Eleven defects found by the twin or the Phase 5 review were fixed; F12 (analyzer onset lag) and an unvalidated-PromQL risk remain open (section 8).
+**Status at handoff (updated 2026-12-15):** Phases 1–6 are implemented in the local demo (Phase 6 except the optional live calibration, slice 6.6). The latest recorded test run was `python -m pytest -q` with **131 passed** on Python 3.12 with the pinned versions, and CI runs the same suite on every push and pull request. Phase 7 is planned in detail in `PHASE7_PLAN.md` (proposed 2026-12-15; decisions D9–D18 await owner confirmation). Phase 8 remains a proposed direction. Confirm scope before building either. Eleven defects found by the twin or the Phase 5 review were fixed; F12 (analyzer onset lag) and an unvalidated-PromQL risk remain open (section 8).
 
 ## 1. Project objective
 
@@ -85,6 +85,7 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 ├── PHASE4_PLAN.md                    # Phase 4 scope and implementation record
 ├── PHASE5_PLAN.md                    # Phase 5 guarded recovery design and record
 ├── PHASE6_PLAN.md                    # Phase 6 digital twin plan, progress ticks and slice notes
+├── PHASE7_PLAN.md                    # Phase 7 incident history and evaluation plan (proposed)
 ├── requirements-dev.txt              # Pinned test dependencies
 ├── pytest.ini
 ├── .github/workflows/tests.yml       # Test-only CI
@@ -207,23 +208,30 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 
 **Out of scope:** A full replica of Docker, production traffic, or a self-modifying twin.
 
-### Phase 7 — Incident history and evaluated intelligence — PROPOSED
+### Phase 7 — Incident history and evaluated intelligence — PLANNED (see `PHASE7_PLAN.md`; not yet approved)
 
-**Goal:** Use reviewed incident outcomes to improve diagnosis quality without weakening safety.
+**Goal:** Record incidents durably, let a human confirm or correct the cause, measure diagnosis quality on fixed evaluation sets, and change rules only when the measurements justify it. "Learning" here means evaluated, human-reviewed rule changes, not online self-training.
 
-**Prerequisite:** Phases 3–6 have stable signals, scenario coverage, and a human review process. Do not introduce ML merely because this is an AI project.
+**Prerequisite:** Phase 6 scenarios and baseline (done). Entry gate (slice 7.0): validate the live PromQL that the twin cannot check, and confirm the F12 decision.
 
-**Work:**
+**Planned slices:**
 
-1. Add a durable incident record for anomaly transitions, evidence snapshots, ranked hypotheses, human-confirmed cause, action decisions, and outcomes. Define retention and redaction rules first.
-2. Add a human feedback path to label diagnosis helpful/unhelpful and confirm or correct a cause. Keep labels separate from metric labels.
-3. Build offline evaluation sets from simulated scenarios and reviewed incidents. Measure top-1/top-k cause accuracy, calibration by confidence band, false positive rate, abstention quality, and regression across services.
-4. First improve deterministic rules and threshold tuning from the data. If an ML or LLM assistant is later justified, run it in shadow mode and require evidence citations; it may not approve or execute recovery.
-5. Version rules/models and record which version produced each diagnosis. Support rollback to the last accepted version.
+| Slice | Content |
+| --- | --- |
+| 7.0 | Entry gate: live Compose validation of the F3 postcondition, liveness and detector recent-window queries (plus the optional former slice 6.6 calibration). |
+| 7.1 | `services/incident_recorder` (port 8007): polls detector, analyzer and controller read APIs, correlates anomalies into incidents, stores versioned `incident.v1` records in SQLite with retention and field allowlisting; controller audit gains `approver`. |
+| 7.2 | `RULES_VERSION` and config hash on every anomaly, diagnosis and proposal; analyzer gains a stable `cause_code` beside the unchanged display `cause`. |
+| 7.3 | Human review: `POST /incidents/{id}/review` (confirmed cause code, helpful, action appropriate, reviewer, capped note), review history, terminal helper, reviewed-set export. |
+| 7.4 | `evaluation/` package: `[truth]` blocks on all twin scenarios; top-1/top-2 accuracy, time to correct, time wrong, confidence-band table, abstention quality, unsafe proposals; checked-in baseline and a CI regression check. Synthetic and reviewed sets are reported separately. |
+| 7.5 | First evaluated rule change: F12 (recent-window ratio in the analyzer), promoted only with a passing evaluation diff and a recorded reviewer in `evaluation/PROMOTIONS.md`; rollback by reverting the PR. |
+| 7.6 | Incident-scoped safety limits: a failed verification holds the action; proposals per action per incident are capped. |
+| 7.7 | Grafana panels for `rc_*` and recorder metrics; docs close-out. |
 
-**Acceptance:** No adaptive rule/model is promoted without passing the fixed evaluation set and human review. The system can abstain. Diagnosis evidence remains inspectable. Recovery authorization remains separate from learned suggestions.
+**Proposed decisions (D9–D18):** fix F12 in 7.5; SQLite via the standard library; a separate read-only recorder service; one open incident at a time with a 60 s quiet period; API plus terminal helper, no web UI; rollback by PR revert with version stamps; no ML/LLM unless the evaluation gate in `PHASE7_PLAN.md` section 10 is met (shadow mode, evidence citations, never approves or executes); safety carry-overs in 7.6; 500 incidents or 30 days retention; same branch/PR workflow.
 
-**Out of scope:** Online self-training, autonomous threshold changes, numeric “probability” claims without calibration, model access to personal or payment data.
+**Acceptance:** Live PromQL validated. Every incident produces a complete record with approver, versions and outcome, and no personal data. Humans can confirm or correct causes with history kept. Evaluation is deterministic, baselined and gated in CI. No rule change is promoted without an evaluation diff and a recorded reviewer. The system can abstain and abstention is measured. Unsafe proposals stay at 0. Recovery authorization is unchanged. Failed verification holds the action and re-proposals are capped. F12 is fixed or an accepted exception.
+
+**Out of scope:** Online self-training, autonomous threshold changes, numeric probability claims, model access to personal or payment data or sending data off the machine, authentication and Postgres (Phase 8), concurrent incidents, a review web UI.
 
 ### Phase 8 — Production readiness and broader operations — PROPOSED
 
@@ -246,7 +254,7 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 
 ## 6. Target architecture evolution
 
-Phases 7–8 may add the remaining components (store, offline evaluation, authentication), in order and only when accepted:
+Phase 7 (planned) adds the incident recorder and store, human review and offline evaluation; Phase 8 adds authentication and deployment hardening. Each only when accepted:
 
 ```mermaid
 flowchart LR
@@ -261,8 +269,12 @@ flowchart LR
     Scenarios[Digital twin/scenario runner] --> Detector
     Scenarios --> RCA
     Scenarios --> Recovery
-    RCA --> Store[Incident history / audit store]
+    Detector --> Store[Incident recorder + store]
+    RCA --> Store
     Recovery --> Store
+    Reviewer[Human review] --> Store
+    Store --> Intelligence
+    Scenarios --> Intelligence
     Grafana[Grafana] --> Prom
     Intelligence[Offline evaluation / reviewed learning] --> RCA
 ```
@@ -271,12 +283,12 @@ This is a future sketch, not current code. The simulator must not reach live act
 
 ## 7. Handoff instructions for the next coding assistant
 
-- Start by reading `AGENTS.md`, this file, `README.md`, `PHASE5_PLAN.md`, and `PHASE6_PLAN.md`.
+- Start by reading `AGENTS.md`, this file, `README.md`, `PHASE5_PLAN.md`, `PHASE6_PLAN.md`, and `PHASE7_PLAN.md`.
 - Treat all files under `sources/` as read-only. They may be refreshed from the ChatGPT project mirror.
-- The workspace is `/Users/naurinnizar/final_year/p5`, a Git repository (branch `main`, remote `origin` at `irfan28nizar/ai-based-self-healing`). `PHASE6_PLAN.md` is not yet committed. Confirm the path and Git state before assuming either.
+- The workspace is `/Users/naurinnizar/final_year/p5`, a Git repository (branch `main`, remote `origin` at `irfan28nizar/ai-based-self-healing`). Confirm the path and Git state before assuming either.
 - Preserve Phases 1–5. Do not rebuild them just because the next workspace or assistant is new.
 - Before coding, inspect the actual tree and current tests.
-- Phase 6 is implemented. Before Phase 7, run the live Compose stack once to validate the PromQL the twin cannot check (the controller's F3 postcondition and the detector's recent-window queries) and optionally complete slice 6.6. Keep dry-run/default-off behavior. Do not add Docker socket access or arbitrary command execution, and never let the simulator call live services.
+- Phase 6 is implemented and Phase 7 is planned in `PHASE7_PLAN.md`. Do not start Phase 7 until the owner confirms decisions D9–D18. Its first slice (7.0) is to run the live Compose stack once to validate the PromQL the twin cannot check (the controller's F3 postcondition and the detector's recent-window queries) and optionally the former slice 6.6 calibration. Tick Phase 7 boxes only when a slice is implemented, tested and merged. Keep dry-run/default-off behavior. Do not add Docker socket access or arbitrary command execution, and never let the simulator call live services.
 - Use a Python 3.12 virtual environment (`python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt`); the system Python is 3.9.6. Work on one branch and PR per slice; CI must pass before merging.
 - Run `.venv/bin/python -m pytest -q` after code changes. The last recorded run had 131 passing tests; update this baseline if tests or behavior change. Characterization goldens (`UPDATE_GOLDEN=1`) and the simulator baseline are regenerated only deliberately, with the diff reviewed.
 - Mark planned decisions, assumptions, and risks clearly. Update this roadmap and README when a phase is completed.
@@ -300,8 +312,8 @@ F1–F11 were fixed in Phase 6 (each driven by a failing twin scenario; see the 
 | F11 | After a fault clears, anomalies lingered and the analyzer drifted to `order-service local behavior`. **Fixed in slice 6.5** (recovery now about 60 s instead of 150 s). | detector rules |
 | F12 | For about 20 s at onset the analyzer reports `order-service local behavior` (low) while payment is already failing, because its 2 m failure ratio is diluted by healthy pre-fault traffic. Open; recorded in the twin as the known-failure scenario `onset_misattribution`. | `make_diagnosis` |
 
-Other open work: the live PromQL (F3 postcondition, detector recent-window queries) has never run against a real Prometheus; a failed verification does not block further action beyond the cooldown; the audit record still does not capture the approver; the action registry has no preconditions, timeout or attempt limit; `POST /kill-switch` is unauthenticated (Phase 8); an unattended incident re-proposes after every expiry; no tests for the user and payment services; no Grafana panels for `rc_*` metrics.
+Other open work (most is scheduled in `PHASE7_PLAN.md`: live PromQL in 7.0, approver in 7.1, verification hold and re-proposal cap in 7.6, `rc_*` panels in 7.7, F12 in 7.5): the live PromQL (F3 postcondition, detector recent-window queries) has never run against a real Prometheus; a failed verification does not block further action beyond the cooldown; the audit record still does not capture the approver; the action registry has no preconditions, timeout or attempt limit; `POST /kill-switch` is unauthenticated (Phase 8); an unattended incident re-proposes after every expiry; no tests for the user and payment services; no Grafana panels for `rc_*` metrics.
 
 ### Copy-ready continuation prompt
 
-> Continue the AI-Based Self-Healing System from this workspace. First read `AGENTS.md`, `MASTER_ROADMAP.md` (especially section 8), `README.md`, and `PHASE6_PLAN.md` (slice notes). Preserve the implemented Phases 1–6 and treat `sources/` as read-only. Inspect the current files and tests before changing anything. Phase 6 (digital twin) is done except optional live calibration. Next: validate the new PromQL against a live Compose run, decide F12, then confirm Phase 7 scope with the owner before building it. Use the twin (`python -m simulator compare`) to evidence any behaviour change, one branch and PR per slice. Never add arbitrary command execution or Docker socket access, and never let the simulator reach live services. Run `.venv/bin/python -m pytest -q` in a Python 3.12 environment after changes and report changed files, behavior, test results, and remaining risks.
+> Continue the AI-Based Self-Healing System from this workspace. First read `AGENTS.md`, `MASTER_ROADMAP.md` (especially section 8), `README.md`, `PHASE6_PLAN.md` (slice notes) and `PHASE7_PLAN.md`. Preserve the implemented Phases 1–6 and treat `sources/` as read-only. Inspect the current files and tests before changing anything. Phase 6 (digital twin) is done except optional live calibration. Phase 7 (incident history and evaluated intelligence) is planned in `PHASE7_PLAN.md`; confirm decisions D9–D18 with the owner, then start with slice 7.0 (validate the new PromQL against a live Compose run). Use the twin (`python -m simulator compare`) to evidence any behaviour change, one branch and PR per slice. Never add arbitrary command execution or Docker socket access, and never let the simulator reach live services. Run `.venv/bin/python -m pytest -q` in a Python 3.12 environment after changes and report changed files, behavior, test results, and remaining risks.
