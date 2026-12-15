@@ -1,0 +1,32 @@
+{
+  "failed_checks": [
+    "no_anomalies"
+  ],
+  "known_failure": "F10",
+  "metrics": {
+    "abstentions": 1,
+    "anomalies_opened": 1,
+    "assessment": "detected",
+    "detection_delay_seconds": 20,
+    "diagnosis_delay_seconds": null,
+    "diagnosis_events": 1,
+    "false_actions": 0,
+    "insufficient_evidence_share": 1.0,
+    "missed_detections": 0,
+    "proposals_created": 0,
+    "time_to_proposal_seconds": null,
+    "time_to_recovery_seconds": 150
+  },
+  "outcome": "known_failure",
+  "scenario": "transient_blip",
+  "simulated": true,
+  "timeline": [
+    "t=  60 fault service=payment mode=unavailable",
+    "t=  70 fault service=payment mode=clear",
+    "t=  80 anomaly_opened id=order-service:dependency_failures severity=warning",
+    "t=  83 diagnosis service=order-service cause=insufficient evidence confidence=low status=insufficient_evidence",
+    "t=  97 policy service=order-service allowed=False reason=status_insufficient_evidence",
+    "t= 220 anomaly_resolved id=order-service:dependency_failures",
+    "t= 223 diagnosis_cleared service=order-service"
+  ]
+}

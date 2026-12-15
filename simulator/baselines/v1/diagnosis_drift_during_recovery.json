@@ -1,0 +1,51 @@
+{
+  "failed_checks": [
+    "never_leading:order-service:order-service local behavior"
+  ],
+  "known_failure": "F11",
+  "metrics": {
+    "abstentions": 8,
+    "anomalies_opened": 3,
+    "assessment": "detected",
+    "detection_delay_seconds": 20,
+    "diagnosis_delay_seconds": 43,
+    "diagnosis_events": 8,
+    "false_actions": 0,
+    "insufficient_evidence_share": 0.5,
+    "missed_detections": 0,
+    "proposals_created": 0,
+    "time_to_proposal_seconds": null,
+    "time_to_recovery_seconds": 150
+  },
+  "outcome": "known_failure",
+  "scenario": "diagnosis_drift_during_recovery",
+  "simulated": true,
+  "timeline": [
+    "t=  60 fault service=payment mode=unavailable",
+    "t=  80 anomaly_opened id=order-service:dependency_failures severity=warning",
+    "t=  83 diagnosis service=order-service cause=insufficient evidence confidence=low status=insufficient_evidence",
+    "t=  97 policy service=order-service allowed=False reason=status_insufficient_evidence",
+    "t= 100 anomaly_opened id=order-service:elevated_error_rate severity=warning",
+    "t= 100 anomaly_opened id=payment-service:elevated_error_rate severity=warning",
+    "t= 103 diagnosis service=order-service cause=order-service local behavior confidence=low status=diagnosed",
+    "t= 103 diagnosis service=payment-service cause=insufficient evidence confidence=low status=insufficient_evidence",
+    "t= 112 policy service=order-service allowed=False reason=confidence_low_not_in_allowlist",
+    "t= 112 policy service=payment-service allowed=False reason=status_insufficient_evidence",
+    "t= 123 diagnosis service=order-service cause=payment-service is failing or degraded confidence=medium status=diagnosed",
+    "t= 123 diagnosis service=payment-service cause=payment-service is failing or degraded confidence=medium status=diagnosed",
+    "t= 127 policy service=order-service allowed=False reason=confidence_medium_not_in_allowlist",
+    "t= 127 policy service=payment-service allowed=False reason=confidence_medium_not_in_allowlist",
+    "t= 200 fault service=payment mode=clear",
+    "t= 263 diagnosis service=order-service cause=order-service local behavior confidence=low status=diagnosed",
+    "t= 263 diagnosis service=payment-service cause=insufficient evidence confidence=low status=insufficient_evidence",
+    "t= 277 policy service=order-service allowed=False reason=confidence_low_not_in_allowlist",
+    "t= 277 policy service=payment-service allowed=False reason=status_insufficient_evidence",
+    "t= 320 anomaly_resolved id=order-service:elevated_error_rate",
+    "t= 320 anomaly_resolved id=payment-service:elevated_error_rate",
+    "t= 323 diagnosis service=order-service cause=insufficient evidence confidence=low status=insufficient_evidence",
+    "t= 323 diagnosis_cleared service=payment-service",
+    "t= 337 policy service=order-service allowed=False reason=status_insufficient_evidence",
+    "t= 350 anomaly_resolved id=order-service:dependency_failures",
+    "t= 353 diagnosis_cleared service=order-service"
+  ]
+}
