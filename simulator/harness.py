@@ -13,6 +13,7 @@ import re
 from typing import Any
 
 from services.anomaly_detector import main as detector_module
+from services.incident_recorder import main as recorder_module
 from services.recovery_controller import main as controller_module
 from services.root_cause_analyzer import main as analyzer_module
 from simulator import BANNER
@@ -20,12 +21,15 @@ from simulator.clock import VirtualClock
 from simulator.scenario import Scenario
 from simulator.topology import load_topology
 from simulator.world import World
+from services.shared.versioning import stamp as versioning_stamp
 
 # Evaluation phases within a 10-15 s cycle. Live components start independently;
 # fixed offsets keep runs deterministic.
 DETECTOR_OFFSET = 0
 ANALYZER_OFFSET = 3
 CONTROLLER_OFFSET = 7
+RECORDER_OFFSET = 9  # the recorder polls after all three decision components
+RECORDER_INTERVAL = 10
 
 _UP_QUERY = re.compile(r'^up\{job="([a-z-]+)"\}$')
 
@@ -67,6 +71,12 @@ class Harness:
             controller_module.postcondition_query(spec.name): spec.name
             for spec in self.topology.services.values()
         }
+        # Phase 7: the real incident recorder, reading the in-memory components.
+        self.recorder = recorder_module.Recorder(
+            recorder_module.RecorderConfig(db_path=":memory:"),
+            self.clock,
+            recorder_module.IncidentStore(":memory:"),
+        )
         self._wire()
 
         self._active_anomalies: dict[str, dict] = {}
@@ -142,6 +152,38 @@ class Harness:
                 harness._last_denial[service] = marker
                 harness._record("policy", service=service, allowed=allowed, reason=reason, action_id=action_id)
             return allowed, reason, action_id
+
+        # Recorder reads. Outages raise ValueError, which the recorder treats as
+        # an unreadable source (the live path raises httpx errors instead).
+        async def recorder_anomalies() -> dict[str, Any]:
+            if harness.world.monitoring["detector_down"]:
+                raise ValueError("simulated detector outage")
+            return {
+                "detector_status": "healthy" if harness.detector.healthy else "unhealthy",
+                **versioning_stamp(detector_module.RULES_VERSION, harness.detector_cfg),
+                "active": copy.deepcopy(harness.detector.active()),
+                "recent_transitions": copy.deepcopy(list(harness.detector.transitions)),
+            }
+
+        async def recorder_diagnoses() -> dict[str, Any]:
+            if harness.world.monitoring["analyzer_down"]:
+                raise ValueError("simulated analyzer outage")
+            return {
+                "analyzer_status": "healthy" if harness.analyzer.healthy else "unhealthy",
+                **versioning_stamp(analyzer_module.RULES_VERSION, harness.analyzer_cfg),
+                "active_diagnoses": copy.deepcopy(harness.analyzer.diagnoses),
+            }
+
+        async def recorder_proposals() -> dict[str, Any]:
+            return copy.deepcopy(harness.controller.snapshot())
+
+        async def recorder_decisions() -> dict[str, Any]:
+            return {"decisions": copy.deepcopy(list(harness.controller.decisions))}
+
+        self.recorder.read_anomalies = recorder_anomalies
+        self.recorder.read_diagnoses = recorder_diagnoses
+        self.recorder.read_proposals = recorder_proposals
+        self.recorder.read_decisions = recorder_decisions
 
         self.detector.collect_signals = detector_signals
         self.analyzer.collect_signals = analyzer_signals
@@ -271,6 +313,8 @@ class Harness:
                     if approval.at == t:
                         self._approve(approval)
                 await self._drain()
+                if t % RECORDER_INTERVAL == RECORDER_OFFSET:
+                    await self.recorder.poll()
                 self._observe_state()
         finally:
             unfinished = sorted(p["proposal_id"] for p in self.controller.proposals.values() if p["status"] in ("approved", "executing"))
@@ -281,7 +325,11 @@ class Harness:
             await self.detector.close()
             await self.analyzer.close()
             await self.controller.close()
-        return self._result(unfinished)
+        incidents = sorted(self.recorder.store.list(limit=500), key=lambda i: i["seq"])
+        await self.recorder.close()
+        result = self._result(unfinished)
+        result["incidents"] = incidents
+        return result
 
     def _result(self, unfinished: list[str]) -> dict[str, Any]:
         return {

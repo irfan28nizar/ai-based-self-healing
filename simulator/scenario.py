@@ -50,6 +50,8 @@ class Scenario:
     analyzer: dict[str, Any] = field(default_factory=dict)
     controller: dict[str, Any] = field(default_factory=dict)
     expect: dict[str, Any] = field(default_factory=dict)
+    # Ground truth for evaluation (Phase 7): one dict per phase, see loader.parse_truth.
+    truth: tuple[dict[str, Any], ...] = ()
     description: str = ""
     # Set when the expectation is known to fail today (for example a Phase 5
     # defect from PHASE6_PLAN.md section 2). A known failure that starts passing

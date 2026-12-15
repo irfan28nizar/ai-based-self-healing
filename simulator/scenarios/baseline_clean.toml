@@ -8,3 +8,10 @@ no_anomalies = true
 no_diagnosis = true
 proposals_created = 0
 must_not_act = true
+
+# Ground truth for Phase 7 evaluation: what is actually wrong, derived from the faults above.
+
+[[truth]]
+cause_code = "none"
+from = 0
+until = 600
