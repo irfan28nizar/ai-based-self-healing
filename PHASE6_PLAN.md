@@ -255,11 +255,11 @@ and a short note is appended under "Slice notes" below. Tick boxes only then.
   - [x] Cumulative counters sampled at the scrape interval; windowed `increase()` and p95.
   - [x] `up` semantics: 1 for injected failures, 0 only for `target_down`.
   - [x] Unit tests against hand-computed values.
-- [ ] **6.2 Harness** (branch `phase6/6.2-harness`)
-  - [ ] Real detector, analyzer and controller wired to the world through sim adapters on the virtual clock.
-  - [ ] Sim action adapter mutates only the in-memory world; scripted `approve_at` stands in for the human.
-  - [ ] `baseline_clean` runs end to end.
-  - [ ] `payment_injected_503` runs end to end.
+- [x] **6.2 Harness** (branch `phase6/6.2-harness`)
+  - [x] Real detector, analyzer and controller wired to the world through sim adapters on the virtual clock.
+  - [x] Sim action adapter mutates only the in-memory world; scripted `approve_at` stands in for the human.
+  - [x] `baseline_clean` runs end to end.
+  - [x] `payment_injected_503` runs end to end.
 - [ ] **6.3 Scenarios and expectations** (branch `phase6/6.3-scenarios`)
   - [ ] TOML scenario loader.
   - [ ] `[expect]` engine (anomaly timing, leading cause and confidence, proposal count, denial reasons, action executed or not, verification result, must-not-act).
@@ -293,6 +293,7 @@ _Appended as slices complete._
 
 - **6.-1:** Python 3.12 venv on pinned versions; 20 existing tests green, plus one new F9 test (21 total). F9 fixed: the order-service 502 detail now reads `User service unavailable` / `Payment service unavailable` instead of echoing the dependency URL.
 - **6.1:** Added `simulator/` (outside `services/`, so never shipped in the image): `topology.py` + `topologies/self_healing_demo.v1.toml`, `metrics.py` (`MetricStore`: counters sampled at 5 s scrapes, `increase_by` = last-minus-first sample in window, weighted-quantile `p95_by` over raw observations), and `world.py` (1 s tick engine, sequential order->user->payment calls, faults `unavailable`/`error`/`slow`/`target_down`, monitoring faults, `admin_clear_failure`). 16 unit tests assert hand-computed counts (60 tests total). Modelling assumptions recorded in `world.py`: a callee records no sample when the caller times out; counters are pre-existing at 0 (live series appear on first use); `increase` has no edge extrapolation; p95 uses raw observations, not histogram buckets.
+- **6.2:** Added `simulator/clock.py` (`VirtualClock`: `sleep` parks the caller until the engine reaches the wake time), `simulator/scenario.py` (dataclasses; the TOML loader is slice 6.3) and `simulator/harness.py`, which runs the REAL `Detector`, `Analyzer` and `Controller` and replaces only I/O: `collect_signals`/`read_anomalies`/`read_diagnoses`/`query_prometheus`/`call_action` are rebound on the instances to read the in-memory store or mutate the in-memory world. The action adapter refuses anything except `/admin/failure {"enabled": false}`. One more production seam: `Controller(id_factory=...)`, needed so proposal and audit IDs are deterministic. Evaluation offsets are fixed (detector 0, analyzer 3, controller 7 within each cycle). The harness records a timeline (faults, anomalies, diagnoses, policy decisions, proposals, approvals, actions, component health). Run twice, identical output. 65 tests. **Findings so far, to be asserted in 6.3:** with payment returning 503 the analyzer first says `insufficient evidence`, then `order-service local behavior` (low) for about 20 s, and only then `payment-service is failing or degraded` (medium); after the fault clears and while anomalies linger it flips back to `order-service local behavior`; and `payment_target_down` yields a proposal that fails because the target is unreachable, then a long cooldown. `PromQL` strings are not executed (limitation recorded in section 5).
 
 ## 12. Decisions (confirmed 2026-12-15)
 
