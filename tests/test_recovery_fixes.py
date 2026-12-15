@@ -216,3 +216,45 @@ def test_f6_order_service_still_considers_both_dependencies():
     diagnosis = _diagnose("order-service", "dependency_failures")
     assert diagnosis["hypotheses"][0]["cause"] == "payment-service is failing or degraded"
     assert diagnosis["status"] == "diagnosed"
+
+
+# ------------------------------------------------------------------- F7
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "readings,expected",
+    [
+        ([0.0, 0.0, 0.0], "failed"),  # observed false for the whole window
+        ([None, None, None], "unknown"),  # never observable
+        ([None, 0.0, None], "failed"),  # observed false at least once, never true
+        ([0.0, 1.0], "succeeded"),
+    ],
+)
+async def test_f7_verification_distinguishes_failed_from_unknown(readings, expected):
+    from datetime import datetime, timedelta, timezone
+
+    state = {"t": datetime(2026, 12, 1, tzinfo=timezone.utc)}
+
+    class Clock:
+        def now(self):
+            return state["t"]
+
+        async def sleep(self, seconds):
+            state["t"] += timedelta(seconds=seconds)
+
+    controller = rc.Controller(rc.ControllerConfig(dry_run=False, verify_window_seconds=15, verify_poll_seconds=5), Clock())
+    controller.healthy = True
+    values = iter(readings)
+
+    async def call(*_):
+        return True
+
+    async def query(_):
+        return next(values, None)
+
+    controller.call_action, controller.query_prometheus = call, query
+    proposal = controller._create_proposal(diag(), "clear_payment_failure")
+    controller.approve(proposal["proposal_id"])
+    await controller.execute(proposal["proposal_id"])
+    assert proposal["status"] == expected and proposal["result"] == expected
+    assert any(r["event"] == expected for r in controller.audit)
+    await controller.close()

@@ -539,15 +539,19 @@ class Controller:
         # Verification window: poll Prometheus until the postcondition is met
         # or the window expires. Never claim success on the HTTP call result alone.
         deadline = self._now() + timedelta(seconds=self.cfg.verify_window_seconds)
+        # succeeded: the postcondition held. failed: it was observed NOT to hold
+        # for the whole window (F7). unknown: it could not be observed at all.
         result = "unknown"
         last_value: float | None = None
         while self._now() < deadline:
             await self._sleep(self.cfg.verify_poll_seconds)
             value = await self.query_prometheus(action_def["postcondition_query"])
             last_value = value
-            if value is not None and value == action_def["postcondition_target"]:
-                result = "succeeded"
-                break
+            if value is not None:
+                result = "failed"
+                if value == action_def["postcondition_target"]:
+                    result = "succeeded"
+                    break
 
         proposal["status"] = result
         proposal["result"] = result
