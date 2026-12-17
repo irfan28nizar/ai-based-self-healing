@@ -168,9 +168,9 @@ One branch and PR per slice, prefix `phase8/`. Each slice ends with a demo step 
   - [x] Tests proving that different faults pick different winners and that waiting can win (controller tests; the simulator scenarios do not exercise selection).
   - [x] `controller-rules.4`: twin and evaluation diffs and a `PROMOTIONS.md` entry (merged by the assistant under the owner's standing instruction; owner sign-off pending).
   - [ ] Demo: one incident, the ranked table, the approved winner applied (scripted in `docs/DEMO.md`, run in 8.6/8.7).
-- [ ] **8.6 Calibration and simulation-to-reality** (branch `phase8/8.6-calibration`)
-  - [ ] Live runs per fault and strategy; measurements and fitted models checked in (closes C9).
-  - [ ] Prediction-vs-reality recording and the consistency report; reviewed live incidents added to the reviewed set (closes C10 in part).
+- [x] **8.6 Calibration and simulation-to-reality** (branch `phase8/8.6-calibration`)
+  - [x] Live runs per fault and strategy; measurements and fitted models checked in (closes C9): `calibration/`, `strategy/calibration.json` (`fitted.1`).
+  - [x] Prediction-vs-reality recording (`proposal.prediction`, `rc_prediction_*` metrics, incident record) and the consistency report with a held-out repetition (`calibration/report.md`). Reviewed live incidents were not added to the reviewed set (no human-reviewed incidents exist yet); C10 stays open.
 - [ ] **8.7 Grafana, demo and close-out** (branch `phase8/8.7-close-out`)
   - [ ] Grafana panels: detector scores and source, strategy ranking, predicted vs actual recovery, recovery timeline, agent actions; Grafana default password removed (C12).
   - [ ] `docs/DEMO.md`: a scripted demo for each fault in the owner's priority order, with expected outputs and what to do if a step fails.
@@ -178,6 +178,8 @@ One branch and PR per slice, prefix `phase8/`. Each slice ends with a demo step 
   - [ ] Final evaluation report with the design document's metrics (section 12); roadmap, README and continuation prompt updated.
 
 ### Slice notes
+
+**8.6 (2026-12-17).** `python -m calibration.live_runs` ran 36 live episodes (6 fault classes, each candidate strategy, 2 repetitions): inject on payment-service under 4 orders/s, apply the strategy 15 s later through the same endpoint or command the controller and agent use, record per second the share of bad requests (5xx, error or slower than 1 s) for 45 s. `calibration/fit.py` (pure) fits restores/delay/downtime/residual per strategy and keeps a documented exposure floor for CPU and memory (users see no harm); `python -m calibration.report` writes `strategy/calibration.json`, `calibration/validation.json` and `calibration/report.md`. A calibration fitted without repetition 2 predicted repetition 2: 16 of 18 restored/not-restored outcomes right, mean absolute recovery-time error 0.4 s, top-1 agreement 4 of 6 (CPU and memory disagree because users saw no harm). The tick model now works in whole seconds (a 0.9 s restart costs one second). The controller records `prediction` (predicted vs measured recovery) on every executed proposal with a ranking and exports `rc_strategy_score`, `rc_strategy_winner`, `rc_prediction_predicted_seconds` and `rc_prediction_measured_seconds`. The live runs also showed that a restart of a stopped container takes under a second and of a running one one to four seconds on this stack. Limits as in `evaluation/PROMOTIONS.md`.
 
 **8.3 (2026-12-17).**
 - Data and model: `python -m ml.healthy_traffic --minutes 60` sent 11,721 orders (a repeating 10-minute cycle at 0, 1, 3, 6, 2 and 8 orders/s) with no fault injected; `python -m ml.collect` stored 1,029 rows (343 per service, 30 s windows every 10 s, the first 180 s skipped) with a manifest and checksum. `python -m ml.train` fits one `IsolationForest` (200 trees, fixed seed) per service. Cycles 0 to 3 train, cycle 4 chooses the threshold (the lowest grid percentile with zero debounced alerts), cycle 5 is held out: false alerts on it were 1, 1 and 0 (user, order, payment) with 3, 4 and 0 of 61 windows over the threshold.

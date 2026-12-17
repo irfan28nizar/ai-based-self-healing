@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -45,14 +46,18 @@ def simulate(
     downtime = action["downtime_s"]
     restores = bool(action["restores"])
     residual = action["residual_badness"]
+    # Ticks are whole seconds, so the action starts at the whole second of its delay and any downtime
+    # occupies whole seconds from there (a 0.9 s restart costs one second).
+    start = int(delay)
+    end = start + math.ceil(downtime)
     failed = down = 0.0
     last_bad_second = -1
     for t in range(int(horizon_seconds)):
         if self_clears_in_seconds is not None and t >= self_clears_in_seconds:
             badness = 0.0
-        elif strategy == "wait" or t < delay:
+        elif strategy == "wait" or t < start:
             badness = fault_badness
-        elif t < delay + downtime:
+        elif t < end:
             badness = 1.0
             down += 1
         elif restores:

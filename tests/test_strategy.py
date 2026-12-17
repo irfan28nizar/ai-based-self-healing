@@ -40,11 +40,11 @@ def test_a_crash_cannot_be_fixed_by_anything_but_a_restart():
     assert ranked[0]["restores_health"] and not ranked[1]["restores_health"]
 
 
-def test_waiting_wins_when_the_fault_ends_by_itself_quickly():
-    result = rank("cpu", self_clears_in_seconds=3)
-    assert result["winner"] == "wait"
+def test_waiting_wins_when_the_fault_ends_by_itself_before_any_action_would_help():
+    # The fault is gone after one second: a restart (downtime and risk) cannot beat doing nothing.
+    assert rank("crash", self_clears_in_seconds=1)["winner"] == "wait"
     # ...and does not win when the fault is expected to last.
-    assert rank("cpu")["winner"] != "wait"
+    assert rank("crash")["winner"] == "restart" and rank("crash", self_clears_in_seconds=60)["winner"] == "restart"
 
 
 def test_a_candidate_that_does_not_restore_ranks_below_every_one_that_does():
