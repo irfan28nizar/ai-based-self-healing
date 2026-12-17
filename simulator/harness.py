@@ -142,6 +142,14 @@ class Harness:
             harness._record("action_call", target=target_service, ok=ok)
             return ok
 
+        async def call_agent(target_service: str) -> bool:
+            key = next((k for k, s in harness.topology.services.items() if s.name == target_service), None)
+            if key is None:
+                return False
+            ok = harness.world.agent_restart(key)
+            harness._record("action_call", target=target_service, ok=ok, via="agent")
+            return ok
+
         original_policy = self.controller._check_policy
 
         def check_policy(diagnosis: dict[str, Any]):
@@ -191,6 +199,7 @@ class Harness:
         self.controller.read_diagnoses = read_diagnoses
         self.controller.query_prometheus = query_prometheus
         self.controller.call_action = call_action
+        self.controller.call_agent = call_agent
         self.controller._check_policy = check_policy
 
     def _error_ratio(self, service: str) -> float | None:

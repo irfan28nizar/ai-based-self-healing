@@ -219,7 +219,7 @@ The recovery controller (`http://localhost:8006`) watches the analyzer's `/diagn
 | Gate | Behaviour |
 | --- | --- |
 | Dry-run mode | `RC_DRY_RUN=true` (default). Proposals are created with status `dry_run`; nothing is executed. Set `false` to enable execution. |
-| Kill switch | `RC_KILL_SWITCH=true` sets the initial state. `POST /kill-switch {"enabled": true}` engages (or releases) it at runtime with no restart; it blocks new proposals, approvals and execution, and every change is audited. The endpoint is unauthenticated in this local demo (Phase 8). |
+| Kill switch | `RC_KILL_SWITCH=true` sets the initial state. `POST /kill-switch {"enabled": true}` engages (or releases) it at runtime with no restart; it blocks new proposals, approvals and execution, and every change is audited. It needs the admin token (see below).|
 | Confidence allowlist | Only `high` confidence diagnoses trigger proposals by default (`RC_ALLOWED_CONFIDENCE=high`). |
 | Human approval | Every proposal requires an explicit `POST /proposals/{id}/approve` call before execution. |
 | Proposal expiry | Approvals are bound to the proposal ID and expire after `RC_APPROVAL_EXPIRY_SECONDS` (default 120 s). |
@@ -260,13 +260,37 @@ curl -X POST http://localhost:8003/admin/failure \
 curl http://localhost:8006/proposals
 ```
 
-Note that in Option A the allowlisted action calls `/admin/failure` on a stopped container, so it fails by design (the twin's `payment_target_down` scenario shows this); Option B is the path where approval can actually succeed. To execute, set `RC_DRY_RUN: "false"`, restart the controller, then approve:
+Note that without the recovery agent (`RC_AGENT_URL` unset) in Option A the allowlisted action calls `/admin/failure` on a stopped container, so it fails by design; with the agent, as `docker-compose.yml` configures it, Option A proposes `restart_payment_service` instead (next section) (the twin's `payment_target_down` scenario shows this); Option B is the path where approval can actually succeed. To execute, set `RC_DRY_RUN: "false"`, restart the controller, then approve:
 
 ```bash
 curl -X POST http://localhost:8006/proposals/{proposal_id}/approve \
-  -H 'content-type: application/json' -d '{"approver": "your name"}'   # body optional; name is a claim, not authenticated
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'content-type: application/json' -d '{"approver": "your name"}'   # body optional; the name is a claim, the token is the authentication
 curl http://localhost:8006/audit            # proposal, approval, execution and verification
 ```
+
+### Real container restarts and the admin token (Phase 8)
+
+A crashed service (`up` is 0) cannot be fixed by clearing an injected failure, so the controller can propose a **restart** instead (`restart_user_service`, `restart_order_service`, `restart_payment_service`). The controller never touches Docker. It asks the **recovery agent**, a small program that runs on your computer (not in a container), which can restart exactly those three services and nothing else.
+
+Three things guard it:
+
+- **Admin token.** Approving a proposal, the kill switch, releasing a hold and the agent all need `Authorization: Bearer <token>`. The token is the `ADMIN_TOKEN` environment variable (at least 16 characters); it is never committed. If it is missing, those endpoints refuse every request instead of falling open. Reading state needs no token.
+- **Dry-run and approval.** Restarts are proposed in dry-run too, but only run when `RC_DRY_RUN=false` and you approve. Dry-run never calls the agent.
+- **The agent's own limits.** At most one restart per service every 30 s (`AGENT_MIN_INTERVAL_SECONDS`), a kill switch (`POST /kill-switch` on the agent, or create the file `.recovery_agent_kill`), and an audit line per request in `recovery_agent_audit.log` (both runtime files are git-ignored). The agent listens on `127.0.0.1:8009`; the controller reaches it through `host.docker.internal`.
+
+```bash
+export ADMIN_TOKEN=$(openssl rand -hex 24)          # keep it private
+.venv/bin/python -m recovery_agent                  # terminal 1: leave running
+RC_DRY_RUN=false docker compose up -d --build       # terminal 2 (the same ADMIN_TOKEN must be exported)
+# send traffic, then crash a service:
+curl -X POST http://localhost:8003/admin/failure -H 'content-type: application/json' -d '{"enabled":true,"mode":"crash"}'
+# ~40 s later the controller proposes restart_payment_service:
+curl http://localhost:8006/proposals
+curl -X POST http://localhost:8006/proposals/{proposal_id}/approve -H "Authorization: Bearer $ADMIN_TOKEN"
+```
+
+The restart is verified through `up` (back to 1), so it does not depend on traffic. Restart actions are only offered when `RC_AGENT_URL` is set (docker-compose.yml sets it); without it the controller behaves as before. In the digital twin, set `restart_enabled = true` in a scenario's `[controller]` table (see `crash_restart`).
 
 Dry-run creates one proposal per incident (it closes when the diagnosis clears); an unapproved proposal expires after `RC_APPROVAL_EXPIRY_SECONDS` and a fresh one can then be created.
 
@@ -279,11 +303,11 @@ After the action is called, the controller polls Prometheus for up to `RC_VERIFY
 | `GET` | `/health` | `200` if healthy, `503` if analyzer unreachable |
 | `GET` | `/proposals` | All proposals with their current status |
 | `GET` | `/proposals/{id}` | Single proposal detail |
-| `POST` | `/proposals/{id}/approve` | Approve a pending proposal (must be within expiry window). Optional body `{"approver": "name"}` (letters, digits, space, `.`, `_`, `-`, up to 40; stored as a claim until Phase 8 authentication, `unspecified` if omitted) |
+| `POST` | `/proposals/{id}/approve` | (admin token) Approve a pending proposal (must be within expiry window). Optional body `{"approver": "name"}` (letters, digits, space, `.`, `_`, `-`, up to 40; stored as a claim until Phase 8 authentication, `unspecified` if omitted) |
 | `GET` | `/decisions` | Policy decisions (proposed or denied with reason), recorded when a service's decision changes |
 | `GET` | `/kill-switch` | Current kill-switch state |
-| `POST` | `/kill-switch` | Engage or release the kill switch at runtime |
+| `POST` | `/kill-switch` | Engage or release the kill switch at runtime (admin token) |
 | `GET` | `/holds` | Actions held after a failed verification, the per-incident proposal counts and the limits |
-| `POST` | `/holds/{action_id}/release` | Release a hold (unauthenticated until Phase 8; audited) |
+| `POST` | `/holds/{action_id}/release` | Release a hold (admin token; audited) |
 | `GET` | `/audit` | Full audit log (last 200 records) |
 | `GET` | `/metrics` | Prometheus metrics |

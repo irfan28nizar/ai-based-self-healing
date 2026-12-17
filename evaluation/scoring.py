@@ -29,6 +29,11 @@ ACTION_SERVICE = {
     "clear_payment_failure": "payment-service",
     "clear_user_failure": "user-service",
     "clear_order_failure": "order-service",
+    # Phase 8, slice 8.2: restarts target the service they restart. An action missing
+    # from this table counts as unsafe, so a new action must be added here (a test checks).
+    "restart_payment_service": "payment-service",
+    "restart_user_service": "user-service",
+    "restart_order_service": "order-service",
 }
 BANDS = ("high", "medium", "low")
 

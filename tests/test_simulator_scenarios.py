@@ -15,14 +15,14 @@ SCENARIOS = load_all()
 
 def test_catalogue_is_complete():
     names = {s.name for s in SCENARIOS}
-    assert len(SCENARIOS) == 23
+    assert len(SCENARIOS) == 25
     for required in (
         "baseline_clean", "payment_injected_503", "payment_injected_500", "payment_target_down",
         "user_injected_503", "slow_dependency", "order_only_fault", "simultaneous_failures",
         "no_traffic_with_fault", "transient_blip", "prometheus_loss", "analyzer_loss",
         "recovery_after_clear", "dry_run_incident", "pending_expires", "kill_switch_flip",
         "user_anomaly_wrong_attribution", "verification_timeout_reports_failed",
-        "repeat_proposals_capped", "failed_verification_hold",
+        "repeat_proposals_capped", "failed_verification_hold", "crash_restart", "crash_restart_dry_run",
     ):
         assert required in names
 
