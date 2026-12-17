@@ -178,10 +178,10 @@ def test_endpoints_expose_and_release_holds(monkeypatch):
     assert client.post(f"/holds/{ACTION}/release", json={"releaser": "a@b.com"}, headers=ADMIN_HEADERS).status_code == 422
     ok = client.post(f"/holds/{ACTION}/release", json={"releaser": "Asha"}, headers=ADMIN_HEADERS)
     assert ok.status_code == 200 and ok.json()["holds"] == []
-    assert client.get("/health").json()["rules_version"] == "controller-rules.3"
+    assert client.get("/health").json()["rules_version"] == "controller-rules.4"
 
 
 def test_defaults_and_environment_settings():
     cfg = rc.ControllerConfig()
     assert (cfg.max_proposals_per_incident, cfg.incident_quiet_seconds) == (3, 120)
-    assert rc.RULES_VERSION == "controller-rules.3"
+    assert rc.RULES_VERSION == "controller-rules.4"
