@@ -70,6 +70,7 @@ services:
     environment:
       PROMETHEUS_URL: http://prometheus:9090
       DETECTOR_URL: http://anomaly-detector:8000
+      ML_DETECTOR_URL: ${ML_DETECTOR_URL-http://ml-detector:8000}
       RCA_EVALUATION_INTERVAL_SECONDS: 10
       RCA_REQUEST_TIMEOUT_SECONDS: 3
       RCA_WINDOW: 2m
@@ -103,7 +104,8 @@ services:
       RC_MAX_PROPOSALS_PER_INCIDENT: "3"
       RC_INCIDENT_QUIET_SECONDS: "120"
       # Injected failures diagnose as "medium"; use "high,medium" to demo them (see README).
-      RC_ALLOWED_CONFIDENCE: "high"
+      RC_ALLOWED_CONFIDENCE: "${RC_ALLOWED_CONFIDENCE:-high}"
+      RC_STRATEGY_SELECTION: "${RC_STRATEGY_SELECTION:-true}"
       # Phase 8: the host-side recovery agent that can restart the three services.
       # Start it first: ADMIN_TOKEN=<token> python -m recovery_agent
       RC_AGENT_URL: http://host.docker.internal:8009

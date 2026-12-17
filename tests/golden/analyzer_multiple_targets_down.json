@@ -30,7 +30,7 @@
   "related_anomaly_ids": [
     "order-service:target_unavailable"
   ],
-  "rules_version": "rca-rules.2",
+  "rules_version": "rca-rules.3",
   "service": "order-service",
   "status": "diagnosed",
   "updated_at": "2026-12-01T00:00:00Z"
