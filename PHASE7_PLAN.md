@@ -1,6 +1,6 @@
 # Phase 7 Plan: Incident History and Evaluated Intelligence
 
-**Status:** Implemented on 2026-12-15 (slices 7.0 to 7.7 merged). The owner asked for the plan to be implemented as written, which was taken as confirming decisions D9-D18 (section 13). One acceptance item is open: the promotion record in `evaluation/PROMOTIONS.md` has no named human reviewer yet (two entries, `rca-rules.2` and `controller-rules.2`); the owner should sign them or revert the PRs.
+**Status:** Implemented on 2026-12-15 (slices 7.0 to 7.7 merged). The owner asked for the plan to be implemented as written, which was taken as confirming decisions D9-D18 (section 13). The promotion record entries for `rca-rules.2` and `controller-rules.2` were signed by the owner on 2026-12-17, so all acceptance items are ticked.
 
 **Progress convention:** as in Phase 6, a box is ticked (`[x]`) only once that step is implemented, its tests pass, and (for slices) its PR is merged. Never tick ahead of the work. `[ ]` = not done. This file is the single source of progress for Phase 7.
 
@@ -273,7 +273,7 @@ Tick only when verified, not when planned.
 - [x] The incident store holds no request payloads, personal IDs or exception text (tested by the redaction tests and by a schema allowlist).
 - [x] A human can confirm or correct the cause of an incident, and the label history is kept.
 - [x] The evaluation harness reports the metrics in section 8 for the synthetic and reviewed sets separately, deterministically, with a checked-in baseline and a CI regression check.
-- [ ] No rule change was promoted without an evaluation diff, a passing comparison and a recorded reviewer (`evaluation/PROMOTIONS.md`). Evaluation diff and comparison: done for `rca-rules.2`; **the reviewer is not yet recorded** (owner to sign off or revert).
+- [x] No rule change was promoted without an evaluation diff, a passing comparison and a recorded reviewer (`evaluation/PROMOTIONS.md`). Both entries (`rca-rules.2`, `controller-rules.2`) are signed by the owner as of 2026-12-17.
 - [x] The system can still abstain, and abstention quality is measured.
 - [x] Unsafe proposals stay at 0 across the synthetic set.
 - [x] Recovery authorization is unchanged: no Phase 7 component can approve or execute an action. (The recorder's only POST is the review endpoint and its source has no approve, admin or write calls, which a test enforces; holds and caps only deny.)

@@ -8,7 +8,7 @@ Every change to a decision component's rules is recorded here (PHASE7_PLAN.md se
 
 **Evidence:** twin scenarios `failed_verification_hold` (proposals_created 1, with the hold denial seen at t=322, where the old rules would have raised a second proposal) and `repeat_proposals_capped` (exactly 3 proposals, then `incident_proposal_limit_reached` at t=547); `pending_expires` changed from 5 proposals to 3, as intended. Evaluation: no existing case changed (23 cases now), top-1, top-2, time wrong and detection unchanged, unsafe proposals 0.
 
-**Reviewer:** NOT YET RECORDED (same position as the entry below: merged by the assistant after CI; the owner should sign or revert).
+**Reviewer:** irfan28nizar (project owner), approved 2026-12-17 after reading the change, the evidence and the twin side effects above. Merged earlier by the assistant after CI; the owner's approval is recorded here.
 
 ## analyzer `rca-rules.1` -> `rca-rules.2` (2026-12-15) — F12
 
@@ -29,4 +29,4 @@ Every change to a decision component's rules is recorded here (PHASE7_PLAN.md se
 
 **Live check (Compose, 2026-12-15):** the two new queries, `sum by (dependency) (increase(dependency_requests_total{caller="order-service"[,outcome=~"http_error|timeout|connection_error"]}[15s]))`, return real values (about 48 calls per dependency in 15 s at demo traffic, 48 failures for payment). With a payment 503 injected under traffic, the first diagnosis to appear was already `dependency_degraded:payment-service` (medium), with no `local_behavior` stage; the analyzer's `/health` reports `rca-rules.2`.
 
-**Reviewer:** NOT YET RECORDED. The change was merged by the assistant after CI passed, under the standing one-PR-per-slice workflow. The owner (`irfan28nizar`) should review it and either record their name here or revert the PR to roll back.
+**Reviewer:** irfan28nizar (project owner), approved 2026-12-17 after reading the change, the evidence and the twin side effects above. Merged earlier by the assistant after CI; the owner's approval is recorded here.
