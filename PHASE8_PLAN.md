@@ -1,6 +1,6 @@
 # Phase 8 Plan: Closing the Loop (learned detection, twin-selected recovery, real container restarts)
 
-**Status:** Proposed on 2026-12-17; supersedes the production-hardening plan merged on 2026-12-15 (PR #26), which was written before the owner explained that this is a B.Tech final year project that will not be deployed. Not started. The owner's answers that shaped this plan are in section 2; the owner confirmed decisions D19 to D28 as written on 2026-12-17, including D21 (real container restarts through the allowlisted host-side agent, restart only; it relaxes the earlier no-Docker-access rule only that far). Slice 8.0 is still open: the owner has not yet signed the two Phase 7 promotion entries, so no Phase 8 code starts yet.
+**Status:** Proposed on 2026-12-17; supersedes the production-hardening plan merged on 2026-12-15 (PR #26), which was written before the owner explained that this is a B.Tech final year project that will not be deployed. Not started. The owner's answers that shaped this plan are in section 2; the owner confirmed decisions D19 to D28 as written on 2026-12-17, including D21 (real container restarts through the allowlisted host-side agent, restart only; it relaxes the earlier no-Docker-access rule only that far). Slice 8.0 is complete: the owner also signed the two Phase 7 promotion entries on 2026-12-17, so Phase 8 code may start.
 
 **Progress convention:** as in Phases 6 and 7, a box is ticked (`[x]`) only once that step is implemented, its tests pass, and (for slices) its PR is merged. Never tick ahead of the work. `[ ]` = not done. This file is the single source of progress for Phase 8.
 
@@ -138,8 +138,8 @@ Residual risk, stated plainly: anyone with the admin token and network access to
 
 One branch and PR per slice, prefix `phase8/`. Each slice ends with a demo step that is written into its slice note. Order follows value: after 8.2 the system can do a real, approved restart; after 8.5 it chooses between strategies.
 
-- [ ] **8.0 Entry gate: decisions and sign-off** (branch `phase8/8.0-gate`)
-  - [ ] Owner signs or reverts the two `evaluation/PROMOTIONS.md` entries (C8).
+- [x] **8.0 Entry gate: decisions and sign-off** (branches `phase8/8.0-gate`, `phase8/8.0-signoff`)
+  - [x] Owner signs or reverts the two `evaluation/PROMOTIONS.md` entries (C8). (Both signed by the owner, 2026-12-17.)
   - [x] Owner confirms D19 to D28 (especially D21) in this file. (Confirmed 2026-12-17; D21 covers container restart only. Every other strategy is an HTTP call to a service's own bounded endpoint through the controller.)
 - [ ] **8.1 New fault types and metrics** (branch `phase8/8.1-faults`)
   - [ ] Crash (`restart: "no"` in Compose; process exit), latency, CPU burn, and (last, optional) memory growth, each injectable and clearable through the service's admin endpoint and visible in Prometheus (process CPU and memory metrics exposed).
@@ -212,7 +212,7 @@ Each reported for synthetic and live runs separately, with run counts:
 
 ## 14. Acceptance criteria
 
-- [ ] The two Phase 7 promotion entries are signed by the owner or reverted.
+- [x] The two Phase 7 promotion entries are signed by the owner or reverted.
 - [ ] Each of crash, error, latency, dependency failure and CPU (and memory, if built) can be injected and is detected, diagnosed and recovered in the live stack; a crashed service is recovered by a real, approved container restart.
 - [ ] The recovery agent can restart only the three allowlisted containers, only with the token, and nothing else (tested); dry-run never reaches it.
 - [ ] An Isolation Forest trained on healthy data runs in the live stack beside the rules, and a report compares the two on detection, false positives and MTTD per fault type.

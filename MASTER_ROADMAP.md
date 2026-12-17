@@ -2,7 +2,7 @@
 
 **Purpose:** This is the single starting document for anyone continuing the project. It records the current implementation, architecture, repository layout, technology choices, eight-phase roadmap, boundaries, and a copy-ready continuation prompt.
 
-**Status at handoff (updated 2026-12-15):** Phases 1–7 are implemented in the local demo (Phase 6's optional live calibration, slice 6.6, was not done). The latest recorded test run was `python -m pytest -q` with **257 passed** on Python 3.12 with the pinned versions, and CI runs the same suite on every push and pull request. Phase 7 was implemented as `PHASE7_PLAN.md` describes, on the owner's instruction to implement it as written (taken as confirming its decisions D9–D18). **One item needs the owner:** the two entries in `evaluation/PROMOTIONS.md` (`rca-rules.2`, `controller-rules.2`) have no named human reviewer; sign them or revert the PRs. Phase 8 is planned in `PHASE8_PLAN.md` (re-planned 2026-12-17 for a final year project, decisions D19–D28 confirmed by the owner on 2026-12-17); nothing in it is built yet and slice 8.0 still waits for the two promotion sign-offs. Twelve defects found by the twin or the Phase 5 review have been fixed; the live-PromQL risk was closed in slice 7.0.
+**Status at handoff (updated 2026-12-15):** Phases 1–7 are implemented in the local demo (Phase 6's optional live calibration, slice 6.6, was not done). The latest recorded test run was `python -m pytest -q` with **257 passed** on Python 3.12 with the pinned versions, and CI runs the same suite on every push and pull request. Phase 7 was implemented as `PHASE7_PLAN.md` describes, on the owner's instruction to implement it as written (taken as confirming its decisions D9–D18). The two entries in `evaluation/PROMOTIONS.md` (`rca-rules.2`, `controller-rules.2`) were signed by the owner on 2026-12-17. Phase 8 is planned in `PHASE8_PLAN.md` (re-planned 2026-12-17 for a final year project, decisions D19–D28 confirmed by the owner on 2026-12-17); slice 8.0 is complete (the two promotion entries were signed on 2026-12-17); slice 8.1 is next. Twelve defects found by the twin or the Phase 5 review have been fixed; the live-PromQL risk was closed in slice 7.0.
 
 ## 1. Project objective
 
@@ -213,7 +213,7 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 
 **Out of scope:** A full replica of Docker, production traffic, or a self-modifying twin.
 
-### Phase 7 — Incident history and evaluated intelligence — IMPLEMENTED (reviewer sign-off pending; see `PHASE7_PLAN.md`)
+### Phase 7 — Incident history and evaluated intelligence — IMPLEMENTED (signed off by the owner 2026-12-17; see `PHASE7_PLAN.md`)
 
 **Goal:** Record incidents durably, let a human confirm or correct the cause, measure diagnosis quality on fixed evaluation sets, and change rules only when the measurements justify it. "Learning" here means evaluated, human-reviewed rule changes, not online self-training.
 
@@ -230,7 +230,7 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 **Use it:** `python -m evaluation compare` (exact match against the baseline; says whether a metric got worse), `python -m evaluation compare --override detector.alert_for_seconds=10` (what-if), `python -m incident_review list`, `curl localhost:8007/incidents`. A rule change bumps `RULES_VERSION`, shows both the twin and the evaluation diff, and gets an entry in `evaluation/PROMOTIONS.md`; rollback is reverting the PR.
 
 **Open at the end of the phase:**
-- The two promotion entries (`rca-rules.2`, `controller-rules.2`) have no named human reviewer. The PRs were merged by the assistant after CI under the standing workflow. The owner should sign them or revert.
+- The two promotion entries (`rca-rules.2`, `controller-rules.2`) were merged by the assistant after CI and signed by the owner on 2026-12-17.
 - Every published number comes from the synthetic set (the twin models only the faults it was given). The reviewed live set is empty until a person reviews real incidents, and a local demo yields few. No ML or LLM component was built: the gate in `PHASE7_PLAN.md` section 10 was not met, because the rules reached 21 of 21 on the synthetic set with 0 s of wrong time, so there is no remaining error class to justify one.
 - The recorder cannot record an incident while a source is unreadable (by design), so `analyzer_loss` shows as undetected in the evaluation, scored fairly through `abstain_ok`.
 - Reviewer, approver and releaser names are claims, not identities; the review, hold-release and kill-switch endpoints are unauthenticated (a single admin token is planned in Phase 8 slice 8.2).
@@ -239,7 +239,7 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 
 **Out of scope (unchanged):** online self-training, autonomous threshold changes, numeric probability claims, model access to personal or payment data, authentication and Postgres (Postgres is future work; a single admin token is in Phase 8), concurrent incidents, a review web UI.
 
-### Phase 8 — Closing the loop — PLANNED (decisions confirmed; slice 8.0 awaiting promotion sign-off; see `PHASE8_PLAN.md`)
+### Phase 8 — Closing the loop — IN PROGRESS (slice 8.0 done; see `PHASE8_PLAN.md`)
 
 **Why re-planned:** the project is a B.Tech final year project, delivered as a submission, a live demo and a viva; it will not be deployed. The first Phase 8 plan (production hardening) was replaced on 2026-12-17 by a plan that completes the loop in the project's design document.
 
@@ -248,7 +248,7 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 **Owner requirements:** real container restart is required; Grafana is the dashboard; fault priority is crash, error, latency, dependency failure, CPU (memory pressure last, optional); one admin (multi-user is future work); no PostgreSQL or API gateway (future work).
 
 **Slices (one branch and PR each, prefix `phase8/`, each ending with a demo step):**
-- **8.0 Entry gate:** owner signs or reverts the two `evaluation/PROMOTIONS.md` entries (still open) and confirms D19–D28 (done 2026-12-17, including D21, real container restarts).
+- **8.0 Entry gate:** owner signs the two `evaluation/PROMOTIONS.md` entries (done 2026-12-17) and confirms D19–D28 (done 2026-12-17, including D21, real container restarts).
 - **8.1 New fault types and metrics:** crash, latency, CPU (and optionally memory), injectable and visible in Prometheus; twin scenarios for each.
 - **8.2 Recovery agent and real restart:** a host-side process that can restart exactly three allowlisted containers, one verb, behind an admin token, audited, rate-limited, dry-run-aware; `restart_<service>` actions in the controller.
 - **8.3 Learned detector:** Isolation Forest trained on healthy demo traffic (`iforest.1`), run beside the rule detector, compared with it per fault type (detection, false positives, MTTD).
@@ -319,7 +319,7 @@ F1–F11 were fixed in Phase 6 (each driven by a failing twin scenario; see the 
 | F9 | Order-service 502 detail echoes the dependency URL, which contains the user ID. **Fixed in slice 6.-1.** | `order/main.py` |
 | F10 | A 10 s failure burst kept a dependency anomaly open for about 140 s because rules used only a 2 m window, defeating the 20 s debounce. **Fixed in slice 6.5** with a 15 s recent-window gate. | detector rules |
 | F11 | After a fault clears, anomalies lingered and the analyzer drifted to `order-service local behavior`. **Fixed in slice 6.5** (recovery now about 60 s instead of 150 s). | detector rules |
-| F12 | For about 20 s at onset the analyzer reported `order-service local behavior` (low) while a dependency was already failing, because its 2 m failure ratio is diluted by healthy pre-fault traffic (it affected user-service faults too). **Fixed in Phase 7 slice 7.5** (`rca-rules.2`, 15 s recent window): time wrong 180 s -> 0 on the synthetic set; owner sign-off pending in `evaluation/PROMOTIONS.md`. | `make_diagnosis` |
+| F12 | For about 20 s at onset the analyzer reported `order-service local behavior` (low) while a dependency was already failing, because its 2 m failure ratio is diluted by healthy pre-fault traffic (it affected user-service faults too). **Fixed in Phase 7 slice 7.5** (`rca-rules.2`, 15 s recent window): time wrong 180 s -> 0 on the synthetic set; signed off by the owner 2026-12-17. | `make_diagnosis` |
 
 Other open work (most is scheduled in `PHASE7_PLAN.md`: live PromQL in 7.0, approver in 7.1, verification hold and re-proposal cap in 7.6, `rc_*` panels in 7.7, F12 in 7.5): the live PromQL was validated in slice 7.0; a failed verification now holds the action until a human releases it or the incident ends (slice 7.6); the approver is captured only as an unauthenticated claim (slice 7.1); the action registry has no preconditions, timeout or attempt limit (strategies and preconditions planned in Phase 8 slices 8.4 and 8.5); `POST /kill-switch` is unauthenticated (a single admin token is planned in Phase 8 slice 8.2); an unattended incident is now capped at three proposals per action (slice 7.6); no tests for the user and payment services; the `rc_*` and `rec_*` Grafana panels were added in slice 7.7.
 
