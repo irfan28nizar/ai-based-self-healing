@@ -262,6 +262,26 @@ RC_PROPOSALS_DENIED = Counter(
     "Number of recovery proposals denied by the policy engine.",
     ("service", "reason"),
 )
+RC_STRATEGY_SCORE = Gauge(
+    "rc_strategy_score",
+    "Twin score of each candidate strategy for the latest diagnosed fault (lower is better).",
+    ("service", "strategy"),
+)
+RC_STRATEGY_WINNER = Gauge(
+    "rc_strategy_winner",
+    "1 for the strategy the twin ranked first for the latest diagnosed fault of a service.",
+    ("service", "strategy"),
+)
+RC_PREDICTED_SECONDS = Gauge(
+    "rc_prediction_predicted_seconds",
+    "Twin's predicted recovery time for the last executed action.",
+    ("action",),
+)
+RC_MEASURED_SECONDS = Gauge(
+    "rc_prediction_measured_seconds",
+    "Measured time from execution start to the end of verification for the last executed action.",
+    ("action",),
+)
 RC_ACTIONS = Counter(
     "rc_actions_total",
     "Number of completed recovery action attempts and their outcomes.",
@@ -472,7 +492,11 @@ class Controller:
         ranking = {**ranking, "faulty_service": faulty_service}
         for row in ranking["candidates"]:
             row["action_id"] = action_for_strategy(row["strategy"], faulty_service)
-        self.rankings[diagnosis.get("service", "unknown")] = ranking
+        service = diagnosis.get("service", "unknown")
+        self.rankings[service] = ranking
+        for row in ranking["candidates"]:
+            RC_STRATEGY_SCORE.labels(service, row["strategy"]).set(row["score"])
+            RC_STRATEGY_WINNER.labels(service, row["strategy"]).set(1 if row["rank"] == 1 else 0)
         return {"ranking": ranking, "action_id": action_for_strategy(ranking["winner"], faulty_service)}
 
     def _action_for(self, leading: dict[str, Any], diagnosis: dict[str, Any] | None = None) -> str | None:
@@ -925,6 +949,7 @@ class Controller:
             "window_seconds": self.cfg.verify_window_seconds,
         }
         self.cooldowns[proposal["action_id"]] = self._now()
+        self._record_prediction(proposal, result)
         RC_ACTIONS.labels(proposal["service"], proposal["action_id"], result).inc()
         self._record_audit(
             proposal_id,
@@ -941,6 +966,34 @@ class Controller:
             result,
             proposal_id,
         )
+
+    def _record_prediction(self, proposal: dict[str, Any], result: str) -> None:
+        """Keep the twin's prediction beside what happened (slice 8.6). Records only; decides nothing.
+
+        Measured seconds run from the start of execution to the end of verification, so they include
+        the action call and the verification poll interval; the prediction counts from the action.
+        """
+        ranking = proposal.get("strategy")
+        if not ranking or not proposal.get("started_at") or not proposal.get("completed_at"):
+            return
+        row = next((c for c in ranking["candidates"] if c.get("action_id") == proposal["action_id"]), None)
+        if row is None:
+            return
+        measured = (datetime.fromisoformat(proposal["completed_at"].replace("Z", "+00:00"))
+                    - datetime.fromisoformat(proposal["started_at"].replace("Z", "+00:00"))).total_seconds()
+        predicted = row.get("predicted_recovery_seconds")
+        proposal["prediction"] = {
+            "strategy": row["strategy"],
+            "predicted_restores_health": row["restores_health"],
+            "predicted_recovery_seconds": predicted,
+            "measured_seconds": round(measured, 1),
+            "restored": result == "succeeded",
+            "error_seconds": None if predicted is None else round(measured - predicted, 1),
+            "calibration": ranking["calibration"]["version"],
+        }
+        if predicted is not None:
+            RC_PREDICTED_SECONDS.labels(proposal["action_id"]).set(predicted)
+        RC_MEASURED_SECONDS.labels(proposal["action_id"]).set(measured)
 
     # ------------------------------------------------------------------
     # Evaluation loop body

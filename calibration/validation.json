@@ -1,0 +1,246 @@
+{
+  "held_out_rep": 2,
+  "runs": [
+    {
+      "fault_class": "crash",
+      "strategy": "wait",
+      "predicted_restored": false,
+      "measured_restored": false,
+      "predicted_recovery_seconds": null,
+      "measured_recovery_seconds": null,
+      "recovery_error_seconds": null,
+      "predicted_failed_requests": 180.0,
+      "measured_failed_requests": 180.0
+    },
+    {
+      "fault_class": "crash",
+      "strategy": "restart",
+      "predicted_restored": true,
+      "measured_restored": true,
+      "predicted_recovery_seconds": 1.0,
+      "measured_recovery_seconds": 1.0,
+      "recovery_error_seconds": 0.0,
+      "predicted_failed_requests": 4.0,
+      "measured_failed_requests": 4.0
+    },
+    {
+      "fault_class": "error",
+      "strategy": "wait",
+      "predicted_restored": false,
+      "measured_restored": false,
+      "predicted_recovery_seconds": null,
+      "measured_recovery_seconds": null,
+      "recovery_error_seconds": null,
+      "predicted_failed_requests": 180.0,
+      "measured_failed_requests": 180.0
+    },
+    {
+      "fault_class": "error",
+      "strategy": "clear",
+      "predicted_restored": true,
+      "measured_restored": true,
+      "predicted_recovery_seconds": 0.0,
+      "measured_recovery_seconds": 0.0,
+      "recovery_error_seconds": 0.0,
+      "predicted_failed_requests": 0.0,
+      "measured_failed_requests": 0.0
+    },
+    {
+      "fault_class": "error",
+      "strategy": "restart",
+      "predicted_restored": true,
+      "measured_restored": true,
+      "predicted_recovery_seconds": 1.0,
+      "measured_recovery_seconds": 1.0,
+      "recovery_error_seconds": 0.0,
+      "predicted_failed_requests": 4.0,
+      "measured_failed_requests": 4.0
+    },
+    {
+      "fault_class": "latency",
+      "strategy": "wait",
+      "predicted_restored": false,
+      "measured_restored": false,
+      "predicted_recovery_seconds": null,
+      "measured_recovery_seconds": null,
+      "recovery_error_seconds": null,
+      "predicted_failed_requests": 180.0,
+      "measured_failed_requests": 180.0
+    },
+    {
+      "fault_class": "latency",
+      "strategy": "clear",
+      "predicted_restored": true,
+      "measured_restored": true,
+      "predicted_recovery_seconds": 0.0,
+      "measured_recovery_seconds": 0.0,
+      "recovery_error_seconds": 0.0,
+      "predicted_failed_requests": 0.0,
+      "measured_failed_requests": 0.0
+    },
+    {
+      "fault_class": "latency",
+      "strategy": "restart",
+      "predicted_restored": true,
+      "measured_restored": true,
+      "predicted_recovery_seconds": 1.0,
+      "measured_recovery_seconds": 4.0,
+      "recovery_error_seconds": -3.0,
+      "predicted_failed_requests": 4.0,
+      "measured_failed_requests": 16.0
+    },
+    {
+      "fault_class": "latency",
+      "strategy": "shed_load",
+      "predicted_restored": false,
+      "measured_restored": false,
+      "predicted_recovery_seconds": null,
+      "measured_recovery_seconds": null,
+      "recovery_error_seconds": null,
+      "predicted_failed_requests": 180.0,
+      "measured_failed_requests": 180.0
+    },
+    {
+      "fault_class": "dependency",
+      "strategy": "wait",
+      "predicted_restored": false,
+      "measured_restored": false,
+      "predicted_recovery_seconds": null,
+      "measured_recovery_seconds": null,
+      "recovery_error_seconds": null,
+      "predicted_failed_requests": 180.0,
+      "measured_failed_requests": 180.0
+    },
+    {
+      "fault_class": "dependency",
+      "strategy": "clear",
+      "predicted_restored": true,
+      "measured_restored": true,
+      "predicted_recovery_seconds": 0.0,
+      "measured_recovery_seconds": 0.0,
+      "recovery_error_seconds": 0.0,
+      "predicted_failed_requests": 0.0,
+      "measured_failed_requests": 0.0
+    },
+    {
+      "fault_class": "dependency",
+      "strategy": "restart",
+      "predicted_restored": true,
+      "measured_restored": true,
+      "predicted_recovery_seconds": 1.0,
+      "measured_recovery_seconds": 1.0,
+      "recovery_error_seconds": 0.0,
+      "predicted_failed_requests": 4.0,
+      "measured_failed_requests": 4.0
+    },
+    {
+      "fault_class": "dependency",
+      "strategy": "fail_fast",
+      "predicted_restored": false,
+      "measured_restored": false,
+      "predicted_recovery_seconds": null,
+      "measured_recovery_seconds": null,
+      "recovery_error_seconds": null,
+      "predicted_failed_requests": 180.0,
+      "measured_failed_requests": 180.0
+    },
+    {
+      "fault_class": "cpu",
+      "strategy": "wait",
+      "predicted_restored": false,
+      "measured_restored": true,
+      "predicted_recovery_seconds": null,
+      "measured_recovery_seconds": 0.0,
+      "recovery_error_seconds": null,
+      "predicted_failed_requests": 54.0,
+      "measured_failed_requests": 0.0
+    },
+    {
+      "fault_class": "cpu",
+      "strategy": "restart",
+      "predicted_restored": true,
+      "measured_restored": true,
+      "predicted_recovery_seconds": 1.0,
+      "measured_recovery_seconds": 1.0,
+      "recovery_error_seconds": 0.0,
+      "predicted_failed_requests": 4.0,
+      "measured_failed_requests": 4.0
+    },
+    {
+      "fault_class": "cpu",
+      "strategy": "throttle",
+      "predicted_restored": true,
+      "measured_restored": true,
+      "predicted_recovery_seconds": 0.0,
+      "measured_recovery_seconds": 0.0,
+      "recovery_error_seconds": 0.0,
+      "predicted_failed_requests": 0.0,
+      "measured_failed_requests": 0.0
+    },
+    {
+      "fault_class": "memory",
+      "strategy": "wait",
+      "predicted_restored": false,
+      "measured_restored": true,
+      "predicted_recovery_seconds": null,
+      "measured_recovery_seconds": 0.0,
+      "recovery_error_seconds": null,
+      "predicted_failed_requests": 9.0,
+      "measured_failed_requests": 0.0
+    },
+    {
+      "fault_class": "memory",
+      "strategy": "restart",
+      "predicted_restored": true,
+      "measured_restored": true,
+      "predicted_recovery_seconds": 1.0,
+      "measured_recovery_seconds": 0.0,
+      "recovery_error_seconds": 1.0,
+      "predicted_failed_requests": 4.0,
+      "measured_failed_requests": 0.0
+    }
+  ],
+  "top1": [
+    {
+      "fault_class": "crash",
+      "twin_best": "restart",
+      "measured_best": "restart",
+      "agree": true
+    },
+    {
+      "fault_class": "error",
+      "twin_best": "clear",
+      "measured_best": "clear",
+      "agree": true
+    },
+    {
+      "fault_class": "latency",
+      "twin_best": "clear",
+      "measured_best": "clear",
+      "agree": true
+    },
+    {
+      "fault_class": "dependency",
+      "twin_best": "clear",
+      "measured_best": "clear",
+      "agree": true
+    },
+    {
+      "fault_class": "cpu",
+      "twin_best": "throttle",
+      "measured_best": "wait",
+      "agree": false
+    },
+    {
+      "fault_class": "memory",
+      "twin_best": "restart",
+      "measured_best": "wait",
+      "agree": false
+    }
+  ],
+  "restored_agreement": 16,
+  "runs_compared": 18,
+  "mean_abs_recovery_error_seconds": 0.4,
+  "top1_agreement": 4,
+  "top1_total": 6
+}
