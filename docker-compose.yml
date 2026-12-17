@@ -141,6 +141,21 @@ services:
       - root-cause-analyzer
       - recovery-controller
 
+  ml-detector:
+    build:
+      context: .
+      dockerfile: Dockerfile.ml
+    environment:
+      PROMETHEUS_URL: http://prometheus:9090
+      EVALUATION_INTERVAL_SECONDS: 10
+      PROMETHEUS_TIMEOUT_SECONDS: 3
+      ALERT_FOR_SECONDS: 20
+      RECOVERY_FOR_SECONDS: 30
+    ports:
+      - "8008:8000"
+    depends_on:
+      - prometheus
+
   grafana:
     image: grafana/grafana:11.2.0
     environment:

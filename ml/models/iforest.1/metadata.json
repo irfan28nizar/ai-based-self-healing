@@ -1,0 +1,280 @@
+{
+  "algorithm": {
+    "contamination": "auto",
+    "n_estimators": 200,
+    "name": "IsolationForest",
+    "random_state": 7
+  },
+  "cycle_seconds": 600,
+  "data": {
+    "path": "ml/data/healthy.csv",
+    "sha256": "110ad8242f90010cde5a0cb71911b6dcbb63dd19a30e1f7d3f40503ed2e79025",
+    "traffic_start": 1797482374.0
+  },
+  "features": [
+    "request_rate",
+    "error_ratio",
+    "latency_p95_seconds",
+    "cpu_cores",
+    "memory_mb",
+    "dependency_failure_rate"
+  ],
+  "model_version": "iforest.1",
+  "numpy_version": "2.5.5",
+  "persistence_windows": 2,
+  "scipy_version": "1.18.1",
+  "services": {
+    "order-service": {
+      "feature_range": {
+        "max": [
+          8.2,
+          0.0,
+          0.0975,
+          0.0776,
+          77.957,
+          0.0
+        ],
+        "min": [
+          0.0,
+          0.0,
+          0.0,
+          0.0028,
+          60.5742,
+          0.0
+        ]
+      },
+      "feature_stats": {
+        "median": [
+          2.96,
+          0.0,
+          0.049739,
+          0.0414,
+          74.546875,
+          0.0
+        ],
+        "scale": [
+          2.461041,
+          0.01,
+          0.012355,
+          0.021642,
+          7.454688,
+          0.01
+        ]
+      },
+      "features_used": [
+        "request_rate",
+        "error_ratio",
+        "latency_p95_seconds",
+        "cpu_cores",
+        "memory_mb",
+        "dependency_failure_rate"
+      ],
+      "jittered_features": [
+        "error_ratio",
+        "dependency_failure_rate"
+      ],
+      "rows": {
+        "calibration": 60,
+        "test": 61,
+        "train": 222
+      },
+      "scores": {
+        "calibration": {
+          "max": 0.6604,
+          "n": 60,
+          "p50": 0.5251,
+          "p95": 0.6574,
+          "p99": 0.6586
+        },
+        "test": {
+          "max": 0.6718,
+          "n": 61,
+          "p50": 0.5564,
+          "p95": 0.6688,
+          "p99": 0.67
+        },
+        "train": {
+          "max": 0.6634,
+          "n": 222,
+          "p50": 0.5367,
+          "p95": 0.6469,
+          "p99": 0.6594
+        }
+      },
+      "test_alerts": 1,
+      "test_windows_over_threshold": 4,
+      "threshold": 0.6574,
+      "threshold_quantile": 0.95
+    },
+    "payment-service": {
+      "feature_range": {
+        "max": [
+          8.24,
+          0.0,
+          0.005,
+          0.0072,
+          49.8828
+        ],
+        "min": [
+          0.0,
+          0.0,
+          0.0,
+          0.0028,
+          49.2578
+        ]
+      },
+      "feature_stats": {
+        "median": [
+          2.960237,
+          0.0,
+          0.00475,
+          0.004801,
+          49.882812
+        ],
+        "scale": [
+          2.431815,
+          0.01,
+          0.01,
+          0.01,
+          4.988281
+        ]
+      },
+      "features_used": [
+        "request_rate",
+        "error_ratio",
+        "latency_p95_seconds",
+        "cpu_cores",
+        "memory_mb"
+      ],
+      "jittered_features": [
+        "error_ratio"
+      ],
+      "rows": {
+        "calibration": 60,
+        "test": 61,
+        "train": 222
+      },
+      "scores": {
+        "calibration": {
+          "max": 0.6924,
+          "n": 60,
+          "p50": 0.4706,
+          "p95": 0.6238,
+          "p99": 0.6924
+        },
+        "test": {
+          "max": 0.6924,
+          "n": 61,
+          "p50": 0.476,
+          "p95": 0.6262,
+          "p99": 0.6924
+        },
+        "train": {
+          "max": 0.7067,
+          "n": 222,
+          "p50": 0.476,
+          "p95": 0.6756,
+          "p99": 0.6924
+        }
+      },
+      "test_alerts": 0,
+      "test_windows_over_threshold": 0,
+      "threshold": 0.6924,
+      "threshold_quantile": 0.99
+    },
+    "user-service": {
+      "feature_range": {
+        "max": [
+          8.2397,
+          0.0,
+          0.015,
+          0.0068,
+          48.8984
+        ],
+        "min": [
+          0.0,
+          0.0,
+          0.0,
+          0.0028,
+          48.3984
+        ]
+      },
+      "feature_stats": {
+        "median": [
+          2.959941,
+          0.0,
+          0.00475,
+          0.0048,
+          48.898438
+        ],
+        "scale": [
+          2.431337,
+          0.01,
+          0.01,
+          0.01,
+          4.889844
+        ]
+      },
+      "features_used": [
+        "request_rate",
+        "error_ratio",
+        "latency_p95_seconds",
+        "cpu_cores",
+        "memory_mb"
+      ],
+      "jittered_features": [
+        "error_ratio"
+      ],
+      "rows": {
+        "calibration": 60,
+        "test": 61,
+        "train": 222
+      },
+      "scores": {
+        "calibration": {
+          "max": 0.6688,
+          "n": 60,
+          "p50": 0.4654,
+          "p95": 0.6146,
+          "p99": 0.6584
+        },
+        "test": {
+          "max": 0.6688,
+          "n": 61,
+          "p50": 0.4717,
+          "p95": 0.6513,
+          "p99": 0.6688
+        },
+        "train": {
+          "max": 0.7368,
+          "n": 222,
+          "p50": 0.4741,
+          "p95": 0.6513,
+          "p99": 0.6801
+        }
+      },
+      "test_alerts": 1,
+      "test_windows_over_threshold": 3,
+      "threshold": 0.6513,
+      "threshold_quantile": 0.97
+    }
+  },
+  "sklearn_version": "1.6.1",
+  "split_cycles": [
+    4,
+    1,
+    1
+  ],
+  "threshold_grid": [
+    0.8,
+    0.85,
+    0.9,
+    0.95,
+    0.97,
+    0.99,
+    1.0
+  ],
+  "threshold_rule": "lowest grid quantile with zero debounced alerts on the healthy calibration cycle",
+  "trained_at": "2026-12-17T05:39:55.794782Z",
+  "window": "30s"
+}

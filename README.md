@@ -15,6 +15,7 @@ The project includes the Phase 1 microservices, Phase 2 observability stack, a P
 | Root-cause analyzer | `http://localhost:8005` | Ranks likely causes for active anomalies and reports supporting evidence. |
 | Recovery controller | `http://localhost:8006` | Proposes and (when approved) executes allowlisted recovery actions. |
 | Incident recorder | `http://localhost:8007` | Read-only. Groups anomalies, diagnoses and actions into durable incident records (SQLite). |
+| Learned detector | `http://localhost:8008` | Isolation Forest scores per service; reports anomalies, never acts. |
 
 The API documentation is available at `/docs` on each service. Each service exposes Prometheus metrics at `/metrics`; the metrics endpoint stays available while application failures are injected. The analyzer likewise reads a 15 s recent window (`RCA_RECENT_WINDOW`) so a fresh dependency failure is named at onset instead of being diluted by earlier healthy traffic. The detector exposes `/health`, `/anomalies`, and `/metrics`. It polls Prometheus every 10 seconds, requires a signal to persist for 20 seconds before opening an anomaly (and, for the error, latency and dependency rules, to still be present in a short recent window, `RECENT_WINDOW`, default 15 s, so a brief burst does not open an anomaly and a fixed fault stops triggering quickly), and waits 30 seconds of normal behavior before resolving it. Active state is held in memory and clears if the detector restarts.
 
@@ -196,6 +197,27 @@ python -m evaluation run --set reviewed --input export.json
 ```
 
 Metrics: top-1 and top-2 accuracy (a justified abstention counts for top-1; `top1_strict` does not), time to correct, **time wrong** (seconds a diagnosis blamed a different service than the true one, including a 120 s tail after a fault clears), missed detections, false incidents, a confidence-band table of counts (never stated as probabilities), abstention quality, **unsafe proposals** (must stay 0) and a per-service breakdown. The synthetic set is deterministic, so `compare` requires an exact match and says whether a metric got worse. Reviewed live incidents are reported separately, with their case count, and are never pooled with the synthetic set. Scoring definitions are in `evaluation/scoring.py`. Times have 10 s resolution (the recorder's poll interval).
+
+## Learned detector: Isolation Forest (Phase 8)
+
+`ml-detector` (`http://localhost:8008`) runs beside the rule detector. It scores each service every 10 s with an Isolation Forest trained only on healthy behaviour (`ml/models/iforest.1/`), opens an anomaly after the score stays over the service's threshold for 20 s and resolves after 30 s of normal scores. Anomalies have the rule detector's shape plus `source`, `score`, `threshold` and `top_features`. It only reports; it contains no code that approves or acts.
+
+```bash
+curl localhost:8008/anomalies        # active anomalies, same shape as :8004
+curl localhost:8008/scores           # latest score, threshold and top contributing features per service
+```
+
+Retrain from healthy data (needs the stack up, takes an hour of traffic):
+
+```bash
+.venv/bin/pip install -r requirements-dev.txt                    # includes scikit-learn
+.venv/bin/python -m ml.healthy_traffic --minutes 60              # note the printed start time
+.venv/bin/python -m ml.collect --start <start> --end <end> --out ml/data/healthy.csv
+.venv/bin/python -m ml.train --data ml/data/healthy.csv --traffic-start <start> --out ml/models/iforest.1
+.venv/bin/python -m ml.compare_live --reps 2                     # rules vs learned on every fault, writes ml/reports/
+```
+
+Model files are pickles: load only the ones from this repository (the loader refuses a different scikit-learn version or feature list). Results and limits are in [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md).
 
 ## Metrics included
 

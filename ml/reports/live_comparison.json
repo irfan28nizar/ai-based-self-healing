@@ -1,0 +1,237 @@
+{
+  "episodes": [
+    {
+      "fault": "crash",
+      "rules_seconds": 24.2,
+      "learned_seconds": 28.2,
+      "settled": true,
+      "rep": 1
+    },
+    {
+      "fault": "error",
+      "rules_seconds": 32.2,
+      "learned_seconds": null,
+      "settled": true,
+      "rep": 1
+    },
+    {
+      "fault": "dependency_unavailable",
+      "rules_seconds": 28.2,
+      "learned_seconds": null,
+      "settled": true,
+      "rep": 1
+    },
+    {
+      "fault": "latency_severe",
+      "rules_seconds": 68.4,
+      "learned_seconds": 34.2,
+      "settled": true,
+      "rep": 1
+    },
+    {
+      "fault": "latency_mild",
+      "rules_seconds": null,
+      "learned_seconds": 28.2,
+      "settled": true,
+      "rep": 1
+    },
+    {
+      "fault": "cpu",
+      "rules_seconds": null,
+      "learned_seconds": 28.1,
+      "settled": true,
+      "rep": 1
+    },
+    {
+      "fault": "memory",
+      "rules_seconds": null,
+      "learned_seconds": null,
+      "settled": true,
+      "rep": 1
+    },
+    {
+      "fault": "crash",
+      "rules_seconds": 26.1,
+      "learned_seconds": 36.2,
+      "settled": true,
+      "rep": 2
+    },
+    {
+      "fault": "error",
+      "rules_seconds": 28.2,
+      "learned_seconds": null,
+      "settled": true,
+      "rep": 2
+    },
+    {
+      "fault": "dependency_unavailable",
+      "rules_seconds": 28.2,
+      "learned_seconds": null,
+      "settled": true,
+      "rep": 2
+    },
+    {
+      "fault": "latency_severe",
+      "rules_seconds": 68.5,
+      "learned_seconds": 38.3,
+      "settled": true,
+      "rep": 2
+    },
+    {
+      "fault": "latency_mild",
+      "rules_seconds": null,
+      "learned_seconds": 26.3,
+      "settled": true,
+      "rep": 2
+    },
+    {
+      "fault": "cpu",
+      "rules_seconds": null,
+      "learned_seconds": 28.2,
+      "settled": true,
+      "rep": 2
+    },
+    {
+      "fault": "memory",
+      "rules_seconds": null,
+      "learned_seconds": null,
+      "settled": true,
+      "rep": 2
+    }
+  ],
+  "summary": {
+    "crash": {
+      "rules": {
+        "detected": 2,
+        "of": 2,
+        "mttd_seconds": [
+          24.2,
+          26.1
+        ]
+      },
+      "learned": {
+        "detected": 2,
+        "of": 2,
+        "mttd_seconds": [
+          28.2,
+          36.2
+        ]
+      }
+    },
+    "error": {
+      "rules": {
+        "detected": 2,
+        "of": 2,
+        "mttd_seconds": [
+          32.2,
+          28.2
+        ]
+      },
+      "learned": {
+        "detected": 0,
+        "of": 2,
+        "mttd_seconds": [
+          null,
+          null
+        ]
+      }
+    },
+    "dependency_unavailable": {
+      "rules": {
+        "detected": 2,
+        "of": 2,
+        "mttd_seconds": [
+          28.2,
+          28.2
+        ]
+      },
+      "learned": {
+        "detected": 0,
+        "of": 2,
+        "mttd_seconds": [
+          null,
+          null
+        ]
+      }
+    },
+    "latency_severe": {
+      "rules": {
+        "detected": 2,
+        "of": 2,
+        "mttd_seconds": [
+          68.4,
+          68.5
+        ]
+      },
+      "learned": {
+        "detected": 2,
+        "of": 2,
+        "mttd_seconds": [
+          34.2,
+          38.3
+        ]
+      }
+    },
+    "latency_mild": {
+      "rules": {
+        "detected": 0,
+        "of": 2,
+        "mttd_seconds": [
+          null,
+          null
+        ]
+      },
+      "learned": {
+        "detected": 2,
+        "of": 2,
+        "mttd_seconds": [
+          28.2,
+          26.3
+        ]
+      }
+    },
+    "cpu": {
+      "rules": {
+        "detected": 0,
+        "of": 2,
+        "mttd_seconds": [
+          null,
+          null
+        ]
+      },
+      "learned": {
+        "detected": 2,
+        "of": 2,
+        "mttd_seconds": [
+          28.1,
+          28.2
+        ]
+      }
+    },
+    "memory": {
+      "rules": {
+        "detected": 0,
+        "of": 2,
+        "mttd_seconds": [
+          null,
+          null
+        ]
+      },
+      "learned": {
+        "detected": 0,
+        "of": 2,
+        "mttd_seconds": [
+          null,
+          null
+        ]
+      }
+    }
+  },
+  "healthy_soak": {
+    "seconds": 300,
+    "polls_with_active_anomaly": {
+      "rules": 0,
+      "learned": 0
+    }
+  }
+}
