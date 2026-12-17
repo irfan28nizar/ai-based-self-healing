@@ -1,0 +1,8 @@
+{
+  "what": "payment-service CPU use in cores, rate(process_cpu_seconds_total[15s]), idle stack, cpu fault intensity 0.8",
+  "baseline": 0.003,
+  "fault_only_35s": 0.747,
+  "fault_plus_throttle_35s": 0.193,
+  "after_clearing_25s": 0.001,
+  "throttle_postcondition_cores": 0.4
+}

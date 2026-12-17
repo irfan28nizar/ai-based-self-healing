@@ -234,6 +234,21 @@ def clean_strategy(strategy: dict[str, Any] | None) -> dict[str, Any] | None:
     }
 
 
+def clean_prediction(prediction: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The twin's predicted recovery beside the measured one (slice 8.6)."""
+    if not isinstance(prediction, dict):
+        return None
+    return {
+        "strategy": _s(prediction.get("strategy"), 20),
+        "predicted_restores_health": bool(prediction.get("predicted_restores_health")),
+        "predicted_recovery_seconds": _n(prediction.get("predicted_recovery_seconds")),
+        "measured_seconds": _n(prediction.get("measured_seconds")),
+        "restored": bool(prediction.get("restored")),
+        "error_seconds": _n(prediction.get("error_seconds")),
+        "calibration": _s(prediction.get("calibration"), 40),
+    }
+
+
 def clean_action(proposal: dict[str, Any]) -> dict[str, Any]:
     evidence = proposal.get("verification_evidence") or {}
     return {
@@ -252,6 +267,7 @@ def clean_action(proposal: dict[str, Any]) -> dict[str, Any]:
         "completed_at": _ts(proposal.get("completed_at")),
         "result": _s(proposal.get("result"), 60),
         "strategy": clean_strategy(proposal.get("strategy")),
+        "prediction": clean_prediction(proposal.get("prediction")),
         "verification": {
             "query": _s(evidence.get("query"), 400),
             "liveness_query": _s(evidence.get("liveness_query"), 200),

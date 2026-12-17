@@ -38,7 +38,7 @@ CASES = [
     (diag("dependency_degraded:payment-service", signals=["dependency failure ratio"], service="payment-service"), "clear_payment_failure", "clear"),
     (diag("dependency_degraded:payment-service", signals=["dependency p95 latency"]), "clear_payment_failure", "clear"),
     (diag("dependency_degraded:payment-service", signals=["dependency failure ratio"]), "clear_payment_failure", "clear"),
-    (diag("cpu_saturation:user-service", service="user-service"), "restart_user_service", "restart"),
+    (diag("cpu_saturation:user-service", service="user-service"), "throttle_user_service", "throttle"),
     (diag("memory_pressure:order-service"), "restart_order_service", "restart"),
 ]
 
@@ -61,7 +61,7 @@ def test_different_faults_get_different_winners_through_the_controller():
         controller = make()
         _, _, action = controller._check_policy(diagnosis)
         winners.add(action)
-    assert {"restart_payment_service", "clear_payment_failure"} <= winners
+    assert {"restart_payment_service", "clear_payment_failure", "throttle_user_service"} <= winners
 
 
 def test_selection_off_keeps_the_previous_mapping_and_adds_no_ranking():
@@ -114,8 +114,8 @@ def test_strategies_endpoints_show_the_catalogue_and_a_preview(monkeypatch):
     body = client.get("/strategies").json()
     assert body["selection_enabled"] is True and "order-service" in body["latest"] and set(body["catalogue"]["strategies"]) >= {"clear", "restart", "wait"}
     preview = client.get("/strategies/cpu").json()
-    assert preview["winner"] == "restart" and preview["fault_class"] == "cpu"
-    assert client.get("/strategies/cpu?self_clears_in_seconds=3").json()["winner"] == "wait"
+    assert preview["winner"] == "throttle" and preview["fault_class"] == "cpu"
+    assert client.get("/strategies/crash?self_clears_in_seconds=1").json()["winner"] == "wait"
     assert client.get("/strategies/nonsense").status_code == 404
 
 
@@ -127,3 +127,45 @@ def test_the_incident_record_keeps_the_ranking_bounded():
     assert recorded["winner"] == "restart" and recorded["candidates"][0]["action_id"] == "restart_payment_service"
     assert set(recorded["candidates"][0]) == {"rank", "strategy", "action_id", "score", "restores_health", "predicted_recovery_seconds", "predicted_failed_requests"}
     assert clean_action({**proposal, "strategy": None})["strategy"] is None
+
+
+# ------------------------------------------------- prediction beside reality
+@pytest.mark.asyncio
+async def test_a_finished_action_records_the_twins_prediction_beside_the_measurement():
+    controller = make(dry_run=False, verify_window_seconds=10, verify_poll_seconds=5)
+
+    async def call_agent(service):
+        return True
+
+    async def query(expression):
+        return 1.0
+
+    controller.call_agent, controller.query_prometheus = call_agent, query
+    diagnosis = CASES[0][0]
+    proposal = controller._create_proposal(diagnosis, controller._check_policy(diagnosis)[2])
+    controller.approve(proposal["proposal_id"])
+    await controller.execute(proposal["proposal_id"])
+    prediction = proposal["prediction"]
+    assert proposal["status"] == "succeeded" and prediction["strategy"] == "restart" and prediction["restored"] is True
+    assert prediction["predicted_recovery_seconds"] == 1.0 and prediction["measured_seconds"] == 5.0
+    assert prediction["error_seconds"] == 4.0 and prediction["calibration"]
+    assert clean_action(proposal)["prediction"]["error_seconds"] == 4.0
+    await controller.close()
+
+
+@pytest.mark.asyncio
+async def test_no_ranking_means_no_prediction():
+    controller = make(dry_run=False, strategy_selection=False, verify_window_seconds=10, verify_poll_seconds=5)
+
+    async def call_agent(service):
+        return True
+
+    async def query(expression):
+        return 1.0
+
+    controller.call_agent, controller.query_prometheus = call_agent, query
+    proposal = controller._create_proposal(CASES[0][0], "restart_payment_service")
+    controller.approve(proposal["proposal_id"])
+    await controller.execute(proposal["proposal_id"])
+    assert "prediction" not in proposal and clean_action(proposal)["prediction"] is None
+    await controller.close()
