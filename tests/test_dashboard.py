@@ -59,7 +59,7 @@ def test_every_rc_and_rec_metric_in_a_query_is_exported_with_those_labels():
 
 def test_every_service_that_exports_metrics_is_scraped():
     for job in ("user-service", "order-service", "payment-service", "anomaly-detector", "root-cause-analyzer",
-                "recovery-controller", "incident-recorder"):
+                "recovery-controller", "incident-recorder", "ml-detector"):
         assert f"job_name: {job}" in PROMETHEUS and f"targets: [{job}:8000]" in PROMETHEUS
 
 

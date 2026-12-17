@@ -249,6 +249,32 @@
       "targets": [{"expr": "process_resident_memory_bytes{job=~\"user-service|order-service|payment-service\"}", "legendFormat": "{{job}}", "refId": "A"}],
       "title": "Memory in use by service",
       "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 73},
+      "id": 24,
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "targets": [
+        {"expr": "ml_anomaly_score", "legendFormat": "{{service}} score", "refId": "A"},
+        {"expr": "ml_anomaly_threshold", "legendFormat": "{{service}} threshold", "refId": "B"}
+      ],
+      "title": "Learned detector: Isolation Forest score by service",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 73},
+      "id": 25,
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "targets": [
+        {"expr": "sum(ml_anomaly_active)", "legendFormat": "learned (Isolation Forest)", "refId": "A"},
+        {"expr": "sum(detector_anomalies_active)", "legendFormat": "rules", "refId": "B"}
+      ],
+      "title": "Learned detector vs rule detector: active anomalies",
+      "type": "timeseries"
     }
   ],
   "refresh": "5s",
