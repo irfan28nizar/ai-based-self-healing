@@ -31,7 +31,34 @@ def used_features(service: str) -> tuple[str, ...]:
 
 def select(service: str, vector: list[float]) -> list[float]:
     """The part of a full feature vector that this service's model uses."""
-    return [value for name, value in zip(FEATURE_NAMES, vector) if name in used_features(service)]  # rate window: smooth enough to be stable, short enough to react
+    return [value for name, value in zip(FEATURE_NAMES, vector) if name in used_features(service)]
+
+
+# A second, smaller forest per service looks only at load and resources. In the all-feature forest a
+# CPU or memory outlier is diluted by the other features and, because scores saturate outside the
+# healthy range, a large CPU burn can score no higher than a small one. With three features the
+# outlier is a larger share of what the trees split on. Each forest has its own healthy-only threshold.
+RESOURCE_FEATURES = ("request_rate", "cpu_cores", "memory_mb")
+RESOURCE_SUFFIX = "#resource"
+
+
+def units(service: str) -> tuple[str, ...]:
+    """The model keys for a service: the all-feature forest and the resource forest."""
+    return (service, service + RESOURCE_SUFFIX)
+
+
+def unit_service(unit: str) -> str:
+    return unit.removesuffix(RESOURCE_SUFFIX)
+
+
+def unit_features(unit: str) -> tuple[str, ...]:
+    return RESOURCE_FEATURES if unit.endswith(RESOURCE_SUFFIX) else used_features(unit)
+
+
+def pick(names: tuple[str, ...] | list[str], vector: list[float]) -> list[float]:
+    """The values of the named features, in the given order, from a full feature vector."""
+    by_name = dict(zip(FEATURE_NAMES, vector))
+    return [by_name[name] for name in names]
 
 
 def expressions(service: str, window: str = WINDOW) -> dict[str, str]:

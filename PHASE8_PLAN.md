@@ -117,7 +117,7 @@ Residual risk, stated plainly: anyone with the admin token and network access to
 - **Threshold:** chosen from the healthy data (a high percentile of the training scores), with the false-positive rate on a held-out healthy period reported.
 - **Serving:** `services/ml_detector` scores the latest window every 10 s, applies the same debounce style as the rules (an anomaly must persist, then recover), and publishes anomalies in the **same shape** as the rule detector's, tagged `source: isolation_forest` with the score and the top contributing features (so the analyzer and recorder can use them).
 - **Evaluation:** both detectors run on the same fault runs; the report compares detection rate, false-positive rate on healthy periods, and time to detect (MTTD) per fault type. The learned model may detect faults the rules miss (for example gradual CPU or latency drift below a threshold) and may be slower or noisier elsewhere; both outcomes are reported as measured.
-- The model files are versioned and stamped like the rules (`iforest.1`), so every anomaly records which model raised it.
+- The model files are versioned and stamped like the rules (`iforest.2`), so every anomaly records which model raised it.
 
 ## 9. Strategy selection with the twin (slices 8.4 and 8.5)
 
@@ -153,7 +153,7 @@ One branch and PR per slice, prefix `phase8/`. Each slice ends with a demo step 
   - [x] Demo: crash the payment service, approve the restart, watch it recover.
 - [x] **8.3 Learned detector: Isolation Forest** (branch `phase8/8.3-iforest`)
   - [x] Healthy data collection script and checked-in dataset with manifest (`ml/collect.py`, `ml/healthy_traffic.py`, `ml/data/healthy.csv`, `ml/data/MANIFEST.json`).
-  - [x] Training script, saved model and metadata (`iforest.1`), threshold from healthy calibration data, held-out healthy cycle reported (`ml/train.py`, `ml/models/iforest.1/`).
+  - [x] Training script, saved model and metadata (`iforest.2`), threshold from healthy calibration data, held-out healthy cycle reported (`ml/train.py`, `ml/models/iforest.1/`).
   - [x] `services/ml_detector` with debounce and the shared anomaly shape; Compose service on port 8008 and a Prometheus scrape job. The analyzer reads its anomalies for CPU and memory causes (slice 8.4, `rca-rules.3`); the recorder still reads only the rule detector's anomalies (the learned detector's evidence reaches the incident record through the diagnosis).
   - [x] Detector comparison report: rules vs Isolation Forest on every fault type (detection, false positives, MTTD), live (`ml/reports/live_comparison.md`).
   - [x] Demo: inject CPU or mild latency drift and show which detector fires first (only the learned detector fires; `docs/DEMO.md` sections 2.3 and 2.5).

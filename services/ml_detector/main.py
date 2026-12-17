@@ -26,7 +26,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from prometheus_client import Counter, Gauge
 
-from ml.features import FEATURE_NAMES, SERVICES, expressions, select, to_vector
+from ml.features import FEATURE_NAMES, SERVICES, expressions, pick, to_vector, units
 from ml.model import MODEL_VERSION, ModelError, anomaly_scores, explain, load_bundle
 from services.shared.clock import Clock
 from services.shared.observability import metrics_response
@@ -137,17 +137,33 @@ class MlDetector:
 
     # ------------------------------------------------------------ decision
     def score(self, service: str, values: dict[str, Any]) -> dict[str, Any]:
+        """Score one service with each of its forests; it is anomalous if any forest breaches.
+
+        The result reports the forest that is furthest over its own threshold (or, if none is, the
+        one closest to it), so score, threshold and top features always belong together.
+        """
         vector = to_vector(values)
-        info = self.metadata["services"][service]
-        used = select(service, vector)
-        score = float(anomaly_scores(self.models[service], used)[0])
+        best: dict[str, Any] | None = None
+        for unit in units(service):
+            if unit not in self.models:
+                continue
+            info = self.metadata["services"][unit]
+            names = info["features_used"]
+            used = pick(names, vector)
+            score = float(anomaly_scores(self.models[unit], used)[0])
+            margin = score - info["threshold"]
+            if best is None or margin > best["margin"]:
+                best = {
+                    "margin": margin, "score": round(score, 4), "threshold": info["threshold"],
+                    "breached": margin > 0, "group": "resource" if unit.endswith("#resource") else "all",
+                    "top_features": explain(used, info["feature_stats"], names),
+                }
+        if best is None:
+            raise RuntimeError(f"no model for {service}")
         return {
-            "service": service,
-            "score": round(score, 4),
-            "threshold": info["threshold"],
-            "breached": score > info["threshold"],
-            "features": dict(zip(FEATURE_NAMES, (round(v, 4) for v in vector))),
-            "top_features": explain(used, info["feature_stats"], info["features_used"]),
+            "service": service, "score": best["score"], "threshold": best["threshold"], "breached": best["breached"],
+            "group": best["group"], "features": dict(zip(FEATURE_NAMES, (round(v, 4) for v in vector))),
+            "top_features": best["top_features"],
         }
 
     async def evaluate(self) -> None:
@@ -169,7 +185,7 @@ class MlDetector:
                 self.recoveries.pop(key, None)
                 self.candidates.setdefault(key, timestamp)
                 if state and state["status"] == "active":
-                    state.update(last_seen=iso(timestamp), explanation=self._explanation(result), score=result["score"], top_features=result["top_features"])
+                    state.update(last_seen=iso(timestamp), explanation=self._explanation(result), score=result["score"], top_features=result["top_features"], group=result.get("group", "all"))
                 elif (timestamp - self.candidates[key]).total_seconds() >= cfg.alert_for_seconds:
                     anomaly = {
                         "id": key,
@@ -185,6 +201,7 @@ class MlDetector:
                         "score": result["score"],
                         "threshold": result["threshold"],
                         "top_features": result["top_features"],
+                        "group": result.get("group", "all"),
                         **stamp(cfg.model_version, cfg),
                     }
                     self.states[key] = anomaly
@@ -205,7 +222,8 @@ class MlDetector:
     @staticmethod
     def _explanation(result: dict[str, Any]) -> str:
         top = ", ".join(f"{t['feature']}={t['value']} (typical {t['typical']})" for t in result["top_features"]) or "no single feature stands out"
-        return f"Isolation Forest score {result['score']} is above the threshold {result['threshold']}; most unusual: {top}."
+        group = "resource forest" if result.get("group") == "resource" else "Isolation Forest"
+        return f"{group} score {result['score']} is above the threshold {result['threshold']}; most unusual: {top}."
 
     def active(self) -> list[dict[str, Any]]:
         return [state.copy() for state in self.states.values() if state["status"] == "active"]
