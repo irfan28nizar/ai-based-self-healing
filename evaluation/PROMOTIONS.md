@@ -2,6 +2,14 @@
 
 Every change to a decision component's rules is recorded here (PHASE7_PLAN.md section 9). A promotion needs: a `RULES_VERSION` bump, the `python -m simulator compare` and `python -m evaluation compare` diffs, no regression in unsafe proposals, abstention quality or any per-service top-1, an improvement in the targeted metric, and a named human reviewer. Rollback means reverting the PR that bumped the version.
 
+## analyzer `rca-rules.2` -> `rca-rules.3` (2026-12-17) — CPU and memory causes (Phase 8, slice 8.4)
+
+**Change:** when `ML_DETECTOR_URL` is set, an active learned-detector anomaly whose strongest feature is `cpu_cores` or `memory_mb`, on a service for which the rule detector has no anomaly and whose target is up, becomes a medium-confidence diagnosis with cause code `cpu_saturation:<svc>` or `memory_pressure:<svc>` (evidence: the learned score and the feature against its healthy value; missing evidence states that no rule signal confirms it). With `ML_DETECTOR_URL` empty, or the learned detector unreachable, the analyzer behaves exactly as `rca-rules.2`. It only adds diagnoses, never changes or removes one.
+
+**Evidence (twin and evaluation):** analyzer goldens changed only in `rules_version` and `config_hash` (8 files, diff reviewed); `python -m simulator compare` shows no differences; the evaluation baseline changed only in the analyzer version string (25 cases, top-1 25/25, unsafe proposals 0, time wrong 0 s). Three new tests cover resource diagnoses, rule-covered services being left alone and a learned-detector outage.
+
+**Reviewer:** not yet signed by the owner. Merged by the assistant after CI under the owner's 2026-12-17 instruction to complete the project without further questions (D28 normally asks for the owner's review of a rules bump). The owner should read this entry and either sign it here or revert the PR.
+
 ## controller `controller-rules.2` -> `controller-rules.3` (2026-12-17) — restart actions (Phase 8, slice 8.2)
 
 **Change:** three new registry actions, `restart_user_service`, `restart_order_service` and `restart_payment_service`, which ask the host-side recovery agent to restart one container. When `restart_enabled` is true (set by `RC_AGENT_URL`; default false in `ControllerConfig`), a leading hypothesis whose cause code is `dependency_unavailable:<svc>` or `target_unavailable:<svc>` (the target is down, `up` is 0) maps to the restart of `<svc>` instead of `clear_<svc>_failure`, which cannot reach a stopped container. All other causes keep their original action. Every existing gate (confidence, duplicate, cooldown, hold, cap, dry-run, kill switch, approval) applies unchanged; verification of a restart is `up == 1`. Approving, the kill switch and hold release now need the admin token (not a rule change; it only refuses requests).

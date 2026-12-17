@@ -1,0 +1,13 @@
+{
+  "version": "initial.1",
+  "source": "initial values chosen before any live measurement; replaced by fitted values in slice 8.6",
+  "fault_badness": {"crash": 1.0, "error": 1.0, "latency": 0.9, "dependency": 1.0, "cpu": 0.3, "memory": 0.05},
+  "actions": {
+    "wait":      {"restores": false, "effect_delay_s": 0, "downtime_s": 0, "residual_badness": null, "risk": 0.0},
+    "clear":     {"restores": true,  "effect_delay_s": 2, "downtime_s": 0, "residual_badness": 0.0, "risk": 0.0},
+    "restart":   {"restores": true,  "effect_delay_s": 2, "downtime_s": 8, "residual_badness": 0.0, "risk": 0.1},
+    "shed_load": {"restores": false, "effect_delay_s": 1, "downtime_s": 0, "residual_badness": 0.95, "risk": 0.2},
+    "throttle":  {"restores": false, "effect_delay_s": 1, "downtime_s": 0, "residual_badness": 0.1, "risk": 0.05},
+    "fail_fast": {"restores": false, "effect_delay_s": 1, "downtime_s": 0, "residual_badness": 1.0, "risk": 0.1}
+  }
+}

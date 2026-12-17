@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field
 from services.shared.failure_control import (
     FailureConfiguration,
     FailureController,
+    MitigationKind,
+    mitigation_router,
     raise_dependency_failure,
 )
 from services.shared.observability import (
@@ -58,6 +60,10 @@ async def metrics():
 
 @app.post("/orders", response_model=OrderResponse, status_code=201)
 async def create_order(order: OrderRequest) -> OrderResponse:
+    if failure_controller.active_mitigation() is MitigationKind.fail_fast:
+        # Circuit open: do not wait on a failing dependency, answer at once.
+        record_business_event("order-service", "order_creation", "fail_fast")
+        raise HTTPException(status_code=503, detail="Dependencies bypassed by fail_fast mitigation")
     dependency_name = "User"
     try:
         async with httpx.AsyncClient(timeout=5) as client:
@@ -117,3 +123,5 @@ async def get_failure_configuration() -> FailureConfiguration:
 @app.post("/admin/failure", response_model=FailureConfiguration)
 async def set_failure_configuration(configuration: FailureConfiguration) -> FailureConfiguration:
     return failure_controller.configure(configuration)
+
+app.include_router(mitigation_router(failure_controller))
