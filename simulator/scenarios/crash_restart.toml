@@ -1,0 +1,33 @@
+name = "crash_restart"
+description = "Payment container crashes (up=0). With the recovery agent enabled the controller proposes a restart instead of the clear-failure call that cannot reach a stopped container; once approved, the restart brings the target back and verification succeeds."
+duration_seconds = 400
+traffic = { orders_per_second = 2 }
+
+[[faults]]
+at = 60
+service = "payment"
+mode = "target_down"
+
+[[approvals]]
+at = 150
+
+[controller]
+dry_run = false
+restart_enabled = true
+
+[expect]
+anomalies_open = [
+  { id = "payment-service:target_unavailable", within = 60 },
+  { id = "order-service:dependency_failures", within = 60 },
+]
+leading_cause = { service = "order-service", cause = "payment-service is unavailable", confidence = "high" }
+proposals_created = 1
+action_executed = true
+verification = "succeeded"
+
+# Ground truth for Phase 7 evaluation: what is actually wrong, derived from the faults above.
+
+[[truth]]
+cause_code = "dependency_unavailable:payment-service"
+from = 60
+until = 150  # the approved restart at t=150 ends the fault

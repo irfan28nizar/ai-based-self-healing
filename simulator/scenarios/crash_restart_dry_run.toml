@@ -1,0 +1,24 @@
+name = "crash_restart_dry_run"
+description = "Same crash with the recovery agent enabled but the controller in dry-run: a restart is proposed and recorded, and the agent is never called."
+duration_seconds = 400
+traffic = { orders_per_second = 2 }
+
+[[faults]]
+at = 60
+service = "payment"
+mode = "target_down"
+
+[controller]
+dry_run = true
+restart_enabled = true
+
+[expect]
+proposals_created = 1
+must_not_act = true
+
+# Ground truth for Phase 7 evaluation: what is actually wrong, derived from the faults above.
+
+[[truth]]
+cause_code = "dependency_unavailable:payment-service"
+from = 60
+until = 400

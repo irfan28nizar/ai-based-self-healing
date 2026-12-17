@@ -2,6 +2,18 @@
 
 Every change to a decision component's rules is recorded here (PHASE7_PLAN.md section 9). A promotion needs: a `RULES_VERSION` bump, the `python -m simulator compare` and `python -m evaluation compare` diffs, no regression in unsafe proposals, abstention quality or any per-service top-1, an improvement in the targeted metric, and a named human reviewer. Rollback means reverting the PR that bumped the version.
 
+## controller `controller-rules.2` -> `controller-rules.3` (2026-12-17) — restart actions (Phase 8, slice 8.2)
+
+**Change:** three new registry actions, `restart_user_service`, `restart_order_service` and `restart_payment_service`, which ask the host-side recovery agent to restart one container. When `restart_enabled` is true (set by `RC_AGENT_URL`; default false in `ControllerConfig`), a leading hypothesis whose cause code is `dependency_unavailable:<svc>` or `target_unavailable:<svc>` (the target is down, `up` is 0) maps to the restart of `<svc>` instead of `clear_<svc>_failure`, which cannot reach a stopped container. All other causes keep their original action. Every existing gate (confidence, duplicate, cooldown, hold, cap, dry-run, kill switch, approval) applies unchanged; verification of a restart is `up == 1`. Approving, the kill switch and hold release now need the admin token (not a rule change; it only refuses requests).
+
+**Evidence (digital twin):** `python -m simulator compare` shows no change to any of the 23 existing scenarios; two new scenarios, `crash_restart` (restart proposed, approved, executed, verification `succeeded`) and `crash_restart_dry_run` (restart proposed, agent never called). `payment_target_down`, which runs with restart disabled, still proposes `clear_payment_failure` and fails verification, as before.
+
+**Evidence (evaluation):** the 23 existing cases are unchanged. With the two new cases (25 in total): top-1 25/25, top-2 25/25, **unsafe proposals 0**, time wrong 0 s, abstentions justified as before. The evaluation's action table (`ACTION_SERVICE`) gained the three restart actions; before that, an unknown action was scored as unsafe, which is the intended default, and a test now checks the table against the controller's registry.
+
+**Live check (Compose plus the host agent, 2026-12-17):** with `RC_DRY_RUN=false`, a payment-service crash under traffic was diagnosed `dependency_unavailable:payment-service` (high) and `restart_payment_service` was proposed about 40 s after the crash. Approved with the token, the agent restarted the container (audit lines `started`, `restarted`), the controller verified `up` = 1 and marked the proposal `succeeded`, and the incident recorder stored the action. Negative checks: approve, kill switch and agent without a token returned 401; an unknown service returned 404; a second restart within 30 s returned 429; the agent's kill switch returned 403; the token appeared in no log or audit file.
+
+**Reviewer:** NOT YET RECORDED. Under decision D28 a PR that bumps a `RULES_VERSION` waits for the owner's review and merge; this entry is signed when the owner approves the PR.
+
 ## controller `controller-rules.1` -> `controller-rules.2` (2026-12-15) — incident-scoped limits (slice 7.6)
 
 **Change:** two new policy gates after the cooldown. (1) A `failed` verification holds the action until a human releases it or the incident ends. (2) At most `RC_MAX_PROPOSALS_PER_INCIDENT` (3) proposals per action per incident. Both only ever deny a proposal, so they cannot cause an action that Phase 5 rules would not allow. Closes two open items from the Phase 5 acceptance gaps: failed verification not blocking beyond the cooldown, and re-proposal after every expiry.

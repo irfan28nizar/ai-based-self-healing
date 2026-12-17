@@ -12,16 +12,17 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from prometheus_client import Counter, Gauge
 from pydantic import BaseModel
 
+from services.shared.auth import admin_token, require_admin
 from services.shared.clock import Clock
 from services.shared.observability import metrics_response
 from services.shared.versioning import stamp
 
-RULES_VERSION = "controller-rules.2"
+RULES_VERSION = "controller-rules.3"
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger(__name__)
@@ -36,6 +37,12 @@ SERVICE_URLS: dict[str, str] = {
     "payment-service": os.getenv("PAYMENT_SERVICE_URL", "http://localhost:8003").rstrip("/"),
     "order-service": os.getenv("ORDER_SERVICE_URL", "http://localhost:8002").rstrip("/"),
 }
+
+# Recovery agent (Phase 8, slice 8.2): the host-side process that can restart exactly
+# three containers. Empty means restart actions are not offered at all.
+AGENT_URL = os.getenv("RC_AGENT_URL", "").rstrip("/")
+AGENT_TIMEOUT = max(1, float(os.getenv("RC_AGENT_TIMEOUT_SECONDS", "90")))
+RESTART_ENABLED = bool(AGENT_URL)
 
 # Safety gates — both default to the safe/inactive state.
 DRY_RUN = os.getenv("RC_DRY_RUN", "true").lower() not in ("false", "0", "no")
@@ -57,9 +64,10 @@ VERIFY_POLL_SECONDS = max(1, int(os.getenv("RC_VERIFY_POLL_SECONDS", "5")))
 # ---------------------------------------------------------------------------
 # Action registry — the ONLY actions the controller may ever execute.
 #
-# Each entry describes one allowlisted /admin/failure call and the Prometheus
-# postcondition that confirms recovery. No Docker socket, no shell commands,
-# no URLs with identifiers, no credentials.
+# Each entry is either one allowlisted /admin/failure call or (kind "restart") a
+# request to the recovery agent, plus the Prometheus postcondition that confirms
+# recovery. The controller itself has no Docker access and runs no shell commands;
+# restart actions go through the agent (slice 8.2). No URLs with identifiers.
 # ---------------------------------------------------------------------------
 # Completed proposals kept in memory; the oldest finished ones are dropped past this.
 PROPOSAL_RETENTION = 200
@@ -129,6 +137,35 @@ ACTION_REGISTRY: dict[str, dict[str, Any]] = {
         "postcondition_target": 0.0,
     },
 }
+
+# Restart actions (slice 8.2). They never call a service: the controller asks the
+# recovery agent, which can restart only these three named containers. Recovery is
+# observed through `up`, which does not depend on traffic.
+def _restart_entry(service: str) -> dict[str, Any]:
+    action_id = f"restart_{service.replace('-service', '')}_service"
+    return {
+        "action_id": action_id,
+        "kind": "restart",
+        "target_service": service,
+        "endpoint": None,
+        "payload": None,
+        "liveness_query": f'up{{job="{service}"}}',
+        "postcondition_query": f'up{{job="{service}"}}',
+        "postcondition_target": 1.0,
+    }
+
+
+for _service in ("user-service", "order-service", "payment-service"):
+    _entry = _restart_entry(_service)
+    ACTION_REGISTRY[_entry["action_id"]] = _entry
+
+RESTART_ACTION_BY_SERVICE: dict[str, str] = {
+    "user-service": "restart_user_service",
+    "order-service": "restart_order_service",
+    "payment-service": "restart_payment_service",
+}
+# Cause codes that mean the target is down (`up` is 0), which only a restart can fix.
+RESTART_CAUSE_PREFIXES = ("dependency_unavailable:", "target_unavailable:")
 
 # Maps the leading service-name prefix of a hypothesis cause string to an action ID.
 # Only services with allowlisted actions are present; all other causes are skipped.
@@ -204,6 +241,8 @@ class ControllerConfig:
     verify_poll_seconds: int = 5
     max_proposals_per_incident: int = 3
     incident_quiet_seconds: int = 120
+    # Offer restart actions for a service that is down. Off unless an agent is set.
+    restart_enabled: bool = False
 
     @classmethod
     def from_globals(cls) -> "ControllerConfig":
@@ -219,6 +258,7 @@ class ControllerConfig:
             verify_poll_seconds=VERIFY_POLL_SECONDS,
             max_proposals_per_incident=MAX_PROPOSALS_PER_INCIDENT,
             incident_quiet_seconds=INCIDENT_QUIET_SECONDS,
+            restart_enabled=RESTART_ENABLED,
         )
 
 
@@ -340,6 +380,20 @@ class Controller:
             }
         )
 
+    def _action_for(self, leading: dict[str, Any]) -> str | None:
+        """Pick the action for a leading hypothesis.
+
+        A target that is down (cause code `*_unavailable:<service>`) maps to a restart
+        when restart actions are enabled; clearing an injected failure cannot reach a
+        stopped container. Everything else keeps the original cause-text mapping.
+        """
+        if self.cfg.restart_enabled:
+            code = leading.get("cause_code") or ""
+            for prefix in RESTART_CAUSE_PREFIXES:
+                if code.startswith(prefix):
+                    return RESTART_ACTION_BY_SERVICE.get(code[len(prefix):])
+        return self._cause_to_action(leading.get("cause", ""))
+
     def _cause_to_action(self, cause: str) -> str | None:
         """Return the action_id for the first matching service prefix in the cause."""
         for prefix, action_id in CAUSE_ACTION_MAP.items():
@@ -400,6 +454,27 @@ class Controller:
             logger.warning("Action HTTP call failed for %s: %s", target_service, error)
             return False
 
+    async def call_agent(self, target_service: str) -> bool:
+        """Ask the recovery agent to restart one named service. True only on HTTP 2xx.
+
+        The agent enforces its own allowlist, token, rate limit and kill switch. This is
+        the only path from the controller to a container, and it is never used in dry-run.
+        """
+        token = admin_token()
+        if not AGENT_URL or not token:
+            logger.error("Recovery agent URL or admin token not configured — restart blocked.")
+            return False
+        try:
+            response = await self.client.post(
+                f"{AGENT_URL}/restart/{target_service}",
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=AGENT_TIMEOUT,
+            )
+            return response.is_success
+        except (httpx.HTTPError, httpx.RequestError) as error:
+            logger.warning("Recovery agent call failed for %s: %s", target_service, error)
+            return False
+
     # ------------------------------------------------------------------
     # Policy engine — 7 ordered gates; all must pass to allow a proposal.
     # ------------------------------------------------------------------
@@ -433,8 +508,7 @@ class Controller:
             return False, f"confidence_{confidence}_not_in_allowlist", None
 
         # Gate 5: Cause must map to an allowlisted action.
-        cause = leading.get("cause", "")
-        action_id = self._cause_to_action(cause)
+        action_id = self._action_for(leading)
         if action_id is None:
             return False, "no_action_mapped_to_cause", None
 
@@ -673,11 +747,14 @@ class Controller:
         )
 
         action_def = ACTION_REGISTRY[proposal["action_id"]]
-        success = await self.call_action(
-            action_def["target_service"],
-            action_def["endpoint"],
-            action_def["payload"],
-        )
+        if action_def.get("kind") == "restart":
+            success = await self.call_agent(action_def["target_service"])
+        else:
+            success = await self.call_action(
+                action_def["target_service"],
+                action_def["endpoint"],
+                action_def["payload"],
+            )
 
         if not success:
             proposal["status"] = "failed"
@@ -826,7 +903,7 @@ class Controller:
 
     def _leading_action(self, diagnosis: dict[str, Any]) -> str | None:
         hypotheses = diagnosis.get("hypotheses") or []
-        return self._cause_to_action(hypotheses[0].get("cause", "")) if hypotheses else None
+        return self._action_for(hypotheses[0]) if hypotheses else None
 
     def _close_finished_dry_runs(self, diagnoses: list[dict[str, Any]]) -> None:
         """Close dry-run proposals whose incident has ended (one proposal per incident)."""
@@ -939,7 +1016,7 @@ class ApproveRequest(BaseModel):
     approver: str | None = None
 
 
-@app.post("/proposals/{proposal_id}/approve")
+@app.post("/proposals/{proposal_id}/approve", dependencies=[Depends(require_admin)])
 async def approve_proposal(proposal_id: str, request: ApproveRequest | None = None) -> dict[str, Any]:
     """
     Approve a pending proposal. Approval is bound to this specific proposal ID
@@ -965,12 +1042,9 @@ async def get_kill_switch() -> dict[str, Any]:
     return {"kill_switch": controller.cfg.kill_switch}
 
 
-@app.post("/kill-switch")
+@app.post("/kill-switch", dependencies=[Depends(require_admin)])
 async def set_kill_switch(request: KillSwitchRequest) -> dict[str, Any]:
-    """Engage or release the kill switch without a restart. Audited.
-
-    Unauthenticated in this local demo; protecting it is Phase 8 work.
-    """
+    """Engage or release the kill switch without a restart. Audited. Needs the admin token."""
     controller.set_kill_switch(request.enabled)
     return {"kill_switch": controller.cfg.kill_switch}
 
@@ -984,9 +1058,9 @@ async def holds() -> dict[str, Any]:
     return controller.holds()
 
 
-@app.post("/holds/{action_id}/release")
+@app.post("/holds/{action_id}/release", dependencies=[Depends(require_admin)])
 async def release_hold(action_id: str, request: ReleaseRequest | None = None) -> dict[str, Any]:
-    """Release a hold set by a failed verification. Audited; unauthenticated until Phase 8."""
+    """Release a hold set by a failed verification. Audited. Needs the admin token."""
     try:
         return controller.release_hold(action_id, request.releaser if request else None)
     except KeyError:

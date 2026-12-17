@@ -79,6 +79,17 @@ class World:
         fault.mode = None
         return True
 
+    def agent_restart(self, service: str) -> bool:
+        """What the recovery agent's container restart does: a fresh process.
+
+        The process is back up and its injected failure state is gone. (Phase 8, 8.2;
+        restart downtime is modelled with the action models in 8.4.)
+        """
+        fault = self.faults[service]
+        fault.target_down = False
+        fault.mode = None
+        return True
+
     def up_by_job(self) -> dict[str, float]:
         return {
             self.topology.name_of(key): 0.0 if fault.target_down else 1.0

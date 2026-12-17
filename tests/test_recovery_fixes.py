@@ -6,6 +6,7 @@ import pytest
 from services.recovery_controller import main as rc
 from simulator.harness import run_scenario
 from simulator.scenario import FaultEvent, Scenario
+from tests.conftest import ADMIN_HEADERS
 
 
 def diag(cause="payment-service is unavailable", confidence="high"):
@@ -170,9 +171,9 @@ async def test_f5_kill_switch_endpoint_changes_state_without_restart(monkeypatch
     transport = httpx.ASGITransport(app=rc.app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         assert (await client.get("/kill-switch")).json() == {"kill_switch": False}
-        assert (await client.post("/kill-switch", json={"enabled": True})).json() == {"kill_switch": True}
+        assert (await client.post("/kill-switch", json={"enabled": True}, headers=ADMIN_HEADERS)).json() == {"kill_switch": True}
         assert (await client.get("/proposals")).json()["kill_switch"] is True
-        assert (await client.post("/kill-switch", json={"enabled": "nope"})).status_code == 422
+        assert (await client.post("/kill-switch", json={"enabled": "nope"}, headers=ADMIN_HEADERS)).status_code == 422
     await fresh.close()
 
 
@@ -278,7 +279,7 @@ async def test_f8_approved_execution_task_is_retained_until_finished_and_cancell
     controller.execute = slow_execute
     transport = httpx.ASGITransport(app=rc.app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        assert (await client.post("/proposals/p1/approve")).status_code == 200
+        assert (await client.post("/proposals/p1/approve", headers=ADMIN_HEADERS)).status_code == 200
         assert len(controller._tasks) == 1  # held by the controller, not just the loop
         release.set()
         await asyncio.sleep(0)

@@ -2,9 +2,11 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
+
 from fastapi.testclient import TestClient
 
 from services.recovery_controller import main as rc
+from tests.conftest import ADMIN_HEADERS
 
 T0 = datetime(2026, 12, 1, tzinfo=timezone.utc)
 ACTION = "clear_payment_failure"
@@ -171,15 +173,15 @@ def test_endpoints_expose_and_release_holds(monkeypatch):
     monkeypatch.setattr(rc, "controller", controller)
     client = TestClient(rc.app)
     assert client.get("/holds").json()["holds"] == []
-    assert client.post(f"/holds/{ACTION}/release").status_code == 404
+    assert client.post(f"/holds/{ACTION}/release", headers=ADMIN_HEADERS).status_code == 404
     controller._incident_state(ACTION)["held_since"] = "2026-12-01T00:00:00Z"
-    assert client.post(f"/holds/{ACTION}/release", json={"releaser": "a@b.com"}).status_code == 422
-    ok = client.post(f"/holds/{ACTION}/release", json={"releaser": "Asha"})
+    assert client.post(f"/holds/{ACTION}/release", json={"releaser": "a@b.com"}, headers=ADMIN_HEADERS).status_code == 422
+    ok = client.post(f"/holds/{ACTION}/release", json={"releaser": "Asha"}, headers=ADMIN_HEADERS)
     assert ok.status_code == 200 and ok.json()["holds"] == []
-    assert client.get("/health").json()["rules_version"] == "controller-rules.2"
+    assert client.get("/health").json()["rules_version"] == "controller-rules.3"
 
 
 def test_defaults_and_environment_settings():
     cfg = rc.ControllerConfig()
     assert (cfg.max_proposals_per_incident, cfg.incident_quiet_seconds) == (3, 120)
-    assert rc.RULES_VERSION == "controller-rules.2"
+    assert rc.RULES_VERSION == "controller-rules.3"
