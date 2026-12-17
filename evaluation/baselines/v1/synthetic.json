@@ -1227,7 +1227,7 @@
   "evaluation_version": "eval.v1",
   "rules": {
     "analyzer": "rca-rules.3",
-    "controller": "controller-rules.3",
+    "controller": "controller-rules.4",
     "detector": "detector-rules.1"
   },
   "set": "synthetic",

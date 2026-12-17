@@ -21,8 +21,10 @@ from services.shared.auth import admin_token, require_admin
 from services.shared.clock import Clock
 from services.shared.observability import metrics_response
 from services.shared.versioning import stamp
+from strategy import STRATEGY_DOCS, classify, rank as rank_strategies
+from strategy.catalogue import CANDIDATES, FAULT_CLASSES
 
-RULES_VERSION = "controller-rules.3"
+RULES_VERSION = "controller-rules.4"
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger(__name__)
@@ -43,6 +45,13 @@ SERVICE_URLS: dict[str, str] = {
 AGENT_URL = os.getenv("RC_AGENT_URL", "").rstrip("/")
 AGENT_TIMEOUT = max(1, float(os.getenv("RC_AGENT_TIMEOUT_SECONDS", "90")))
 RESTART_ENABLED = bool(AGENT_URL)
+
+# Twin-driven strategy selection (Phase 8, slice 8.5). Off by default: the controller then maps a
+# cause to its action exactly as in controller-rules.3. When on, every candidate strategy for the
+# diagnosed fault is simulated in the twin, ranked, and the winner is proposed through the same gates.
+STRATEGY_SELECTION = os.getenv("RC_STRATEGY_SELECTION", "false").lower() in ("true", "1", "yes")
+STRATEGY_RATE_PER_SECOND = max(0.1, float(os.getenv("RC_STRATEGY_RATE_PER_SECOND", "3")))
+STRATEGY_HORIZON_SECONDS = max(30, min(600, int(os.getenv("RC_STRATEGY_HORIZON_SECONDS", "180"))))
 
 # Safety gates — both default to the safe/inactive state.
 DRY_RUN = os.getenv("RC_DRY_RUN", "true").lower() not in ("false", "0", "no")
@@ -202,6 +211,19 @@ RESTART_ACTION_BY_SERVICE: dict[str, str] = {
 # Cause codes that mean the target is down (`up` is 0), which only a restart can fix.
 RESTART_CAUSE_PREFIXES = ("dependency_unavailable:", "target_unavailable:")
 
+def action_for_strategy(strategy: str, service: str) -> str | None:
+    """The registry action that carries out a strategy on a service; None for `wait`."""
+    name = service.replace("-service", "")
+    action_id = {
+        "clear": f"clear_{name}_failure",
+        "restart": f"restart_{name}_service",
+        "shed_load": f"shed_load_{name}_service",
+        "throttle": f"throttle_{name}_service",
+        "fail_fast": "fail_fast_order_service",
+    }.get(strategy)
+    return action_id if action_id in ACTION_REGISTRY else None
+
+
 # Maps the leading service-name prefix of a hypothesis cause string to an action ID.
 # Only services with allowlisted actions are present; all other causes are skipped.
 CAUSE_ACTION_MAP: dict[str, str] = {
@@ -278,6 +300,10 @@ class ControllerConfig:
     incident_quiet_seconds: int = 120
     # Offer restart actions for a service that is down. Off unless an agent is set.
     restart_enabled: bool = False
+    # Rank candidate strategies in the twin and propose the winner (slice 8.5).
+    strategy_selection: bool = False
+    strategy_rate_per_second: float = 3.0
+    strategy_horizon_seconds: int = 180
 
     @classmethod
     def from_globals(cls) -> "ControllerConfig":
@@ -294,6 +320,9 @@ class ControllerConfig:
             max_proposals_per_incident=MAX_PROPOSALS_PER_INCIDENT,
             incident_quiet_seconds=INCIDENT_QUIET_SECONDS,
             restart_enabled=RESTART_ENABLED,
+            strategy_selection=STRATEGY_SELECTION,
+            strategy_rate_per_second=STRATEGY_RATE_PER_SECOND,
+            strategy_horizon_seconds=STRATEGY_HORIZON_SECONDS,
         )
 
 
@@ -319,6 +348,8 @@ class Controller:
         self.healthy = False
         self.last_successful_evaluation: str | None = None
         self.proposals: dict[str, dict[str, Any]] = {}
+        # Latest strategy ranking per diagnosed service (slice 8.5), for GET /strategies.
+        self.rankings: dict[str, dict[str, Any]] = {}
         self.audit: deque[dict[str, Any]] = deque(maxlen=200)
         # Policy decisions (proposed / denied with reason), recorded only when a
         # service's decision changes so a steady denial is one entry, not one per
@@ -415,13 +446,48 @@ class Controller:
             }
         )
 
-    def _action_for(self, leading: dict[str, Any]) -> str | None:
+    def _select_strategy(self, diagnosis: dict[str, Any]) -> dict[str, Any] | None:
+        """Simulate and rank every candidate for a classified fault (slice 8.5).
+
+        Returns None when selection is off or the diagnosis is not a known fault class, so the
+        original cause-to-action mapping applies. Otherwise returns the ranking and the action of
+        the best candidate that can be carried out (None when waiting wins). Pure and deterministic.
+        """
+        if not self.cfg.strategy_selection:
+            return None
+        classified = classify(diagnosis)
+        if classified is None:
+            return None
+        fault_class, faulty_service = classified
+        available = {
+            strategy for strategy in CANDIDATES[fault_class]
+            if strategy == "wait"
+            or (action_for_strategy(strategy, faulty_service) is not None
+                and (strategy != "restart" or self.cfg.restart_enabled))
+        }
+        ranking = rank_strategies(
+            fault_class, available=available, rate_per_second=self.cfg.strategy_rate_per_second,
+            horizon_seconds=self.cfg.strategy_horizon_seconds,
+        )
+        ranking = {**ranking, "faulty_service": faulty_service}
+        for row in ranking["candidates"]:
+            row["action_id"] = action_for_strategy(row["strategy"], faulty_service)
+        self.rankings[diagnosis.get("service", "unknown")] = ranking
+        return {"ranking": ranking, "action_id": action_for_strategy(ranking["winner"], faulty_service)}
+
+    def _action_for(self, leading: dict[str, Any], diagnosis: dict[str, Any] | None = None) -> str | None:
         """Pick the action for a leading hypothesis.
+
+        With strategy selection on and a diagnosis given, the twin's winner decides instead.
 
         A target that is down (cause code `*_unavailable:<service>`) maps to a restart
         when restart actions are enabled; clearing an injected failure cannot reach a
         stopped container. Everything else keeps the original cause-text mapping.
         """
+        if diagnosis is not None:
+            selection = self._select_strategy(diagnosis)
+            if selection is not None:
+                return selection["action_id"]
         if self.cfg.restart_enabled:
             code = leading.get("cause_code") or ""
             for prefix in RESTART_CAUSE_PREFIXES:
@@ -543,8 +609,10 @@ class Controller:
             return False, f"confidence_{confidence}_not_in_allowlist", None
 
         # Gate 5: Cause must map to an allowlisted action.
-        action_id = self._action_for(leading)
+        action_id = self._action_for(leading, diagnosis)
         if action_id is None:
+            if self.cfg.strategy_selection and classify(diagnosis) is not None:
+                return False, "strategy_prefers_waiting", None
             return False, "no_action_mapped_to_cause", None
 
         # Gate 6: No existing dry-run/pending/approved/executing proposal for the same action.
@@ -676,6 +744,9 @@ class Controller:
             "result": None,
             "verification_evidence": None,
         }
+        selection = self._select_strategy(diagnosis)
+        if selection is not None:
+            proposal["strategy"] = selection["ranking"]
         self.proposals[proposal_id] = proposal
         self._incident_state(action_id)["proposals"] += 1
         RC_PROPOSALS_CREATED.labels(service, action_id).inc()
@@ -938,7 +1009,7 @@ class Controller:
 
     def _leading_action(self, diagnosis: dict[str, Any]) -> str | None:
         hypotheses = diagnosis.get("hypotheses") or []
-        return self._action_for(hypotheses[0]) if hypotheses else None
+        return self._action_for(hypotheses[0], diagnosis) if hypotheses else None
 
     def _close_finished_dry_runs(self, diagnoses: list[dict[str, Any]]) -> None:
         """Close dry-run proposals whose incident has ended (one proposal per incident)."""
@@ -1070,6 +1141,29 @@ async def approve_proposal(proposal_id: str, request: ApproveRequest | None = No
 
 class KillSwitchRequest(BaseModel):
     enabled: bool
+
+
+@app.get("/strategies")
+async def strategies() -> dict[str, Any]:
+    """The latest twin ranking per diagnosed service, plus what each strategy is."""
+    return {
+        "selection_enabled": controller.cfg.strategy_selection,
+        **stamp(RULES_VERSION, controller.cfg),
+        "latest": controller.rankings,
+        "catalogue": {"fault_classes": list(FAULT_CLASSES), "candidates": {k: list(v) for k, v in CANDIDATES.items()}, "strategies": STRATEGY_DOCS},
+    }
+
+
+@app.get("/strategies/{fault_class}")
+async def preview_strategies(fault_class: str, self_clears_in_seconds: float | None = None) -> dict[str, Any]:
+    """What the twin would rank for a fault class right now. Read-only; proposes nothing."""
+    if fault_class not in FAULT_CLASSES:
+        raise HTTPException(status_code=404, detail="unknown fault class")
+    available = {s for s in CANDIDATES[fault_class] if s != "restart" or controller.cfg.restart_enabled}
+    return rank_strategies(
+        fault_class, available=available, rate_per_second=controller.cfg.strategy_rate_per_second,
+        horizon_seconds=controller.cfg.strategy_horizon_seconds, self_clears_in_seconds=self_clears_in_seconds,
+    )
 
 
 @app.get("/kill-switch")

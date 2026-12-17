@@ -209,6 +209,31 @@ def clean_snapshot(diagnosis: dict[str, Any], at: str) -> dict[str, Any]:
     }
 
 
+def clean_strategy(strategy: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Bounded copy of the twin's ranking: why the winner won (slice 8.5)."""
+    if not isinstance(strategy, dict):
+        return None
+    return {
+        "ranking_version": _s(strategy.get("ranking_version"), 20),
+        "calibration": _s((strategy.get("calibration") or {}).get("version"), 40),
+        "fault_class": _s(strategy.get("fault_class"), 20),
+        "faulty_service": _s(strategy.get("faulty_service"), 40),
+        "winner": _s(strategy.get("winner"), 20),
+        "candidates": [
+            {
+                "rank": _n(c.get("rank")),
+                "strategy": _s(c.get("strategy"), 20),
+                "action_id": _s(c.get("action_id"), 60),
+                "score": _n(c.get("score")),
+                "restores_health": bool(c.get("restores_health")),
+                "predicted_recovery_seconds": _n(c.get("predicted_recovery_seconds")),
+                "predicted_failed_requests": _n(c.get("predicted_failed_requests")),
+            }
+            for c in (strategy.get("candidates") or [])[:8]
+        ],
+    }
+
+
 def clean_action(proposal: dict[str, Any]) -> dict[str, Any]:
     evidence = proposal.get("verification_evidence") or {}
     return {
@@ -226,6 +251,7 @@ def clean_action(proposal: dict[str, Any]) -> dict[str, Any]:
         "approver": _s(proposal.get("approver"), 40),
         "completed_at": _ts(proposal.get("completed_at")),
         "result": _s(proposal.get("result"), 60),
+        "strategy": clean_strategy(proposal.get("strategy")),
         "verification": {
             "query": _s(evidence.get("query"), 400),
             "liveness_query": _s(evidence.get("liveness_query"), 200),
