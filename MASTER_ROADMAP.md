@@ -2,7 +2,7 @@
 
 **Purpose:** This is the single starting document for anyone continuing the project. It records the current implementation, architecture, repository layout, technology choices, eight-phase roadmap, boundaries, and a copy-ready continuation prompt.
 
-**Status at handoff (updated 2026-12-15):** Phases 1–7 are implemented in the local demo (Phase 6's optional live calibration, slice 6.6, was not done). The latest recorded test run was `python -m pytest -q` with **257 passed** on Python 3.12 with the pinned versions, and CI runs the same suite on every push and pull request. Phase 7 was implemented as `PHASE7_PLAN.md` describes, on the owner's instruction to implement it as written (taken as confirming its decisions D9–D18). **One item needs the owner:** the two entries in `evaluation/PROMOTIONS.md` (`rca-rules.2`, `controller-rules.2`) have no named human reviewer; sign them or revert the PRs. Phase 8 is planned in `PHASE8_PLAN.md` (re-planned 2026-12-17 for a final year project, decisions D19–D28 awaiting owner confirmation); nothing in it is built yet. Twelve defects found by the twin or the Phase 5 review have been fixed; the live-PromQL risk was closed in slice 7.0.
+**Status at handoff (updated 2026-12-15):** Phases 1–7 are implemented in the local demo (Phase 6's optional live calibration, slice 6.6, was not done). The latest recorded test run was `python -m pytest -q` with **257 passed** on Python 3.12 with the pinned versions, and CI runs the same suite on every push and pull request. Phase 7 was implemented as `PHASE7_PLAN.md` describes, on the owner's instruction to implement it as written (taken as confirming its decisions D9–D18). **One item needs the owner:** the two entries in `evaluation/PROMOTIONS.md` (`rca-rules.2`, `controller-rules.2`) have no named human reviewer; sign them or revert the PRs. Phase 8 is planned in `PHASE8_PLAN.md` (re-planned 2026-12-17 for a final year project, decisions D19–D28 confirmed by the owner on 2026-12-17); nothing in it is built yet and slice 8.0 still waits for the two promotion sign-offs. Twelve defects found by the twin or the Phase 5 review have been fixed; the live-PromQL risk was closed in slice 7.0.
 
 ## 1. Project objective
 
@@ -239,7 +239,7 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 
 **Out of scope (unchanged):** online self-training, autonomous threshold changes, numeric probability claims, model access to personal or payment data, authentication and Postgres (Postgres is future work; a single admin token is in Phase 8), concurrent incidents, a review web UI.
 
-### Phase 8 — Closing the loop — PLANNED (awaiting owner confirmation; see `PHASE8_PLAN.md`)
+### Phase 8 — Closing the loop — PLANNED (decisions confirmed; slice 8.0 awaiting promotion sign-off; see `PHASE8_PLAN.md`)
 
 **Why re-planned:** the project is a B.Tech final year project, delivered as a submission, a live demo and a viva; it will not be deployed. The first Phase 8 plan (production hardening) was replaced on 2026-12-17 by a plan that completes the loop in the project's design document.
 
@@ -248,7 +248,7 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 **Owner requirements:** real container restart is required; Grafana is the dashboard; fault priority is crash, error, latency, dependency failure, CPU (memory pressure last, optional); one admin (multi-user is future work); no PostgreSQL or API gateway (future work).
 
 **Slices (one branch and PR each, prefix `phase8/`, each ending with a demo step):**
-- **8.0 Entry gate:** owner signs or reverts the two `evaluation/PROMOTIONS.md` entries and confirms D19–D28 (especially D21, real container restarts).
+- **8.0 Entry gate:** owner signs or reverts the two `evaluation/PROMOTIONS.md` entries (still open) and confirms D19–D28 (done 2026-12-17, including D21, real container restarts).
 - **8.1 New fault types and metrics:** crash, latency, CPU (and optionally memory), injectable and visible in Prometheus; twin scenarios for each.
 - **8.2 Recovery agent and real restart:** a host-side process that can restart exactly three allowlisted containers, one verb, behind an admin token, audited, rate-limited, dry-run-aware; `restart_<service>` actions in the controller.
 - **8.3 Learned detector:** Isolation Forest trained on healthy demo traffic (`iforest.1`), run beside the rule detector, compared with it per fault type (detection, false positives, MTTD).
