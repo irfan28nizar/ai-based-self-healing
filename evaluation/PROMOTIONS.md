@@ -12,7 +12,7 @@ Every change to a decision component's rules is recorded here (PHASE7_PLAN.md se
 
 **Live check (Compose plus the host agent, 2026-12-17):** with `RC_DRY_RUN=false`, a payment-service crash under traffic was diagnosed `dependency_unavailable:payment-service` (high) and `restart_payment_service` was proposed about 40 s after the crash. Approved with the token, the agent restarted the container (audit lines `started`, `restarted`), the controller verified `up` = 1 and marked the proposal `succeeded`, and the incident recorder stored the action. Negative checks: approve, kill switch and agent without a token returned 401; an unknown service returned 404; a second restart within 30 s returned 429; the agent's kill switch returned 403; the token appeared in no log or audit file.
 
-**Reviewer:** NOT YET RECORDED. Under decision D28 a PR that bumps a `RULES_VERSION` waits for the owner's review and merge; this entry is signed when the owner approves the PR.
+**Reviewer:** irfan28nizar (project owner), approved 2026-12-17 after reading the change, the evidence and the live check, and asked for the PR to be merged (decision D28).
 
 ## controller `controller-rules.1` -> `controller-rules.2` (2026-12-15) — incident-scoped limits (slice 7.6)
 
