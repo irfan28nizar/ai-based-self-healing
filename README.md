@@ -1,6 +1,6 @@
 # AI-Based Self-Healing System
 
-The project includes the Phase 1 microservices, Phase 2 observability stack, a Phase 3 rule-based anomaly detector, a Phase 4 root-cause analyzer, and a Phase 5 guarded recovery controller. Prometheus collects service, business, and dependency-call metrics; Grafana displays service health, anomalies, and bounded diagnosis signals. The analyzer ranks evidence-backed hypotheses; the controller turns only high-confidence diagnoses into allowlisted, human-approved recovery actions.
+The project closes the loop of an AI-based self-healing system: three microservices are observed by Prometheus; a rule detector and an Isolation Forest detect anomalies; an analyzer ranks causes; a digital twin simulates candidate recovery strategies and ranks them; a guarded, human-approved controller applies the winner (including real container restarts through a host-side agent) and verifies it. It includes the Phase 1 microservices, Phase 2 observability stack, a Phase 3 rule-based anomaly detector, a Phase 4 root-cause analyzer, a Phase 5 guarded recovery controller, and the Phase 6-8 digital twin, incident recorder, learned detector and strategy selection. Prometheus collects service, business, and dependency-call metrics; Grafana displays service health, anomalies, and bounded diagnosis signals. The analyzer ranks evidence-backed hypotheses; the controller turns only high-confidence diagnoses into allowlisted, human-approved recovery actions.
 
 ## Services and dashboards
 
@@ -34,6 +34,7 @@ python3.12 -m venv .venv
 ## Start the stack
 
 ```bash
+export GRAFANA_ADMIN_PASSWORD=choose-a-password   # Grafana has no default password; the user is admin
 docker compose up --build
 ```
 
@@ -197,6 +198,27 @@ python -m evaluation run --set reviewed --input export.json
 ```
 
 Metrics: top-1 and top-2 accuracy (a justified abstention counts for top-1; `top1_strict` does not), time to correct, **time wrong** (seconds a diagnosis blamed a different service than the true one, including a 120 s tail after a fault clears), missed detections, false incidents, a confidence-band table of counts (never stated as probabilities), abstention quality, **unsafe proposals** (must stay 0) and a per-service breakdown. The synthetic set is deterministic, so `compare` requires an exact match and says whether a metric got worse. Reviewed live incidents are reported separately, with their case count, and are never pooled with the synthetic set. Scoring definitions are in `evaluation/scoring.py`. Times have 10 s resolution (the recorder's poll interval).
+
+## Strategy selection and calibration (Phase 8)
+
+For a diagnosed fault the controller simulates every candidate recovery strategy (`wait`, `clear`, `restart`, `shed_load`, `throttle`, `fail_fast`), scores them with a fixed rule (`1.0 x recovery seconds + 0.5 x failed requests + 30 x risk`, lower is better; a strategy that does not restore health ranks last) and proposes the winner through the same gates as before. It is on in Compose (`RC_STRATEGY_SELECTION`, off in code), still defaults to dry-run, and still needs approval with the admin token.
+
+```bash
+curl localhost:8006/strategies            # latest ranked table per diagnosed service, plus the strategy catalogue
+curl localhost:8006/strategies/cpu        # what the twin would rank for a fault class right now (read-only)
+curl localhost:8006/proposals             # each proposal carries its `strategy` ranking and, once executed, its `prediction`
+```
+
+The services accept bounded, self-expiring stabilisers at `POST /admin/mitigation` (`shed_load` with `shed_fraction`, `throttle`, and for order-service `fail_fast`; `{"kind": "none"}` clears). The ranking uses action models fitted from live runs (`strategy/calibration.json`); `python -m calibration.live_runs` re-measures them, `python -m calibration.report` refits and writes `calibration/report.md` (including a held-out check), and `python -m calibration.e2e_live` runs the whole loop live. Every executed proposal records the twin's predicted recovery time beside the measured one (`rc_prediction_*` metrics, Grafana panel "Predicted vs measured recovery time").
+
+## Documentation
+
+- [docs/SYSTEM_AND_TECH_STACK.md](docs/SYSTEM_AND_TECH_STACK.md): how the system works and the technology used.
+- [docs/VIVA_STUDY_GUIDE.md](docs/VIVA_STUDY_GUIDE.md): modules, concepts and likely viva questions.
+- [docs/DEMO.md](docs/DEMO.md): scripted live demo for every fault.
+- [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md): measured results (generated from checked-in measurement files).
+- [docs/FUTURE_WORK.md](docs/FUTURE_WORK.md): what is deliberately not built.
+- [PHASE8_PLAN.md](PHASE8_PLAN.md), [MASTER_ROADMAP.md](MASTER_ROADMAP.md), [evaluation/PROMOTIONS.md](evaluation/PROMOTIONS.md): plan, history and rule-change records.
 
 ## Learned detector: Isolation Forest (Phase 8)
 

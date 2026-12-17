@@ -275,6 +275,55 @@
       ],
       "title": "Learned detector vs rule detector: active anomalies",
       "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 81},
+      "id": 26,
+      "options": {"orientation": "horizontal", "displayMode": "gradient", "reduceOptions": {"calcs": ["lastNotNull"]}},
+      "targets": [
+        {"expr": "rc_strategy_score", "legendFormat": "{{service}}: {{strategy}}", "refId": "A", "instant": true}
+      ],
+      "title": "Twin strategy scores for the latest fault (lower is better)",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 81},
+      "id": 27,
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "targets": [
+        {"expr": "rc_strategy_winner == 1", "legendFormat": "{{service}}: {{strategy}}", "refId": "A"}
+      ],
+      "title": "Twin-chosen strategy (1 = winner)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "unit": "s"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 89},
+      "id": 28,
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "targets": [
+        {"expr": "rc_prediction_predicted_seconds", "legendFormat": "predicted: {{action}}", "refId": "A"},
+        {"expr": "rc_prediction_measured_seconds", "legendFormat": "measured: {{action}}", "refId": "B"}
+      ],
+      "title": "Predicted vs measured recovery time (s)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 89},
+      "id": 29,
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "targets": [
+        {"expr": "sum by (action, result) (rc_actions_total)", "legendFormat": "{{action}} {{result}}", "refId": "A"}
+      ],
+      "title": "Controller actions by result (includes real container restarts)",
+      "type": "timeseries"
     }
   ],
   "refresh": "5s",

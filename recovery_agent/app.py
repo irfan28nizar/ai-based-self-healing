@@ -69,7 +69,11 @@ Runner = Callable[[list[str], float], "subprocess.CompletedProcess[str]"]
 
 def run_command(command: list[str], timeout: float) -> "subprocess.CompletedProcess[str]":
     # shell is never used; command is a list built by build_command.
-    return subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+    # `docker compose` reads the whole compose file even to restart one container, and the file requires
+    # a Grafana password to be set. The restart does not use it, so a placeholder keeps the agent working
+    # from any shell; it is not a secret and is never passed on to a container by a restart.
+    env = {**os.environ, "GRAFANA_ADMIN_PASSWORD": os.environ.get("GRAFANA_ADMIN_PASSWORD") or "unused-by-restart"}
+    return subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False, env=env)
 
 
 class KillRequest(BaseModel):
