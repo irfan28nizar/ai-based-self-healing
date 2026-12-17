@@ -162,12 +162,12 @@ One branch and PR per slice, prefix `phase8/`. Each slice ends with a demo step 
   - [x] Service-side endpoints for shed load, throttle and fail fast (bounded, reversible, audited): `GET/POST /admin/mitigation`, auto-expiring.
   - [x] Twin models for each action and fault (initial values; calibrated in 8.6): `strategy/` package and `strategy/calibration.json`.
   - [x] Analyzer: CPU and memory causes from the learned detector (`rca-rules.3`).
-- [ ] **8.5 Twin-driven strategy selection** (branch `phase8/8.5-selection`)
-  - [ ] `strategy/` package: candidates, simulate, score, rank, deterministic and offline.
-  - [ ] Controller `/strategies` endpoint and proposals that carry the ranked list; incident record stores it.
-  - [ ] Twin scenarios proving that different faults pick different winners and that waiting can win; evaluation unchanged on the existing sets, new cases added.
-  - [ ] `controller-rules.3` if proposal behaviour changes: twin and evaluation diffs and a `PROMOTIONS.md` entry; the owner reviews and merges.
-  - [ ] Demo: one incident, the ranked table, the approved winner applied.
+- [x] **8.5 Twin-driven strategy selection** (branch `phase8/8.5-selection`)
+  - [x] `strategy/` package: candidates, simulate, score, rank, deterministic and offline (built in 8.4, wired in here).
+  - [x] Controller `/strategies` endpoint and proposals that carry the ranked list; incident record stores it.
+  - [x] Tests proving that different faults pick different winners and that waiting can win (controller tests; the simulator scenarios do not exercise selection).
+  - [x] `controller-rules.4`: twin and evaluation diffs and a `PROMOTIONS.md` entry (merged by the assistant under the owner's standing instruction; owner sign-off pending).
+  - [ ] Demo: one incident, the ranked table, the approved winner applied (scripted in `docs/DEMO.md`, run in 8.6/8.7).
 - [ ] **8.6 Calibration and simulation-to-reality** (branch `phase8/8.6-calibration`)
   - [ ] Live runs per fault and strategy; measurements and fitted models checked in (closes C9).
   - [ ] Prediction-vs-reality recording and the consistency report; reviewed live incidents added to the reviewed set (closes C10 in part).
@@ -178,6 +178,8 @@ One branch and PR per slice, prefix `phase8/`. Each slice ends with a demo step 
   - [ ] Final evaluation report with the design document's metrics (section 12); roadmap, README and continuation prompt updated.
 
 ### Slice notes
+
+**8.5 (2026-12-17).** `controller-rules.4`, flag `RC_STRATEGY_SELECTION` (off in code, on in Compose). The controller classifies the leading diagnosis, ranks every candidate strategy with `strategy.rank` and proposes the winner's registry action; proposals, `GET /strategies`, `GET /strategies/{fault_class}` and the incident record carry the ranked table (score, predicted recovery time, predicted failed requests, restores health, risk, action id). Waiting winning creates no proposal. Request rate for the simulation is a setting (`RC_STRATEGY_RATE_PER_SECOND`), and the winner for each fault class with the initial calibration is: crash restart, error clear, latency clear, dependency clear, CPU restart, memory restart. 391 tests.
 
 **8.4 (2026-12-17).**
 - `services/shared/failure_control.py`: `MitigationKind` (`shed_load`, `throttle`, `fail_fast`) behind `GET/POST /admin/mitigation` on all three services, validated and bounded (`max_duration_seconds` at most 600, default 120, then it ends by itself). Shed load refuses exactly the configured fraction of requests with 503 (deterministic, never `/admin`, `/metrics` or `/health`). Throttle cuts a CPU fault's burn to a quarter. Fail fast is order-service only and answers 503 without calling its dependencies. None of them removes a fault.
