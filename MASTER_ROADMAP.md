@@ -251,7 +251,7 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 - **8.0 Entry gate:** owner signs the two `evaluation/PROMOTIONS.md` entries (done 2026-12-17) and confirms D19–D28 (done 2026-12-17, including D21, real container restarts).
 - **8.1 New fault types and metrics (done):** crash, CPU and memory faults added (latency and error already existed), visible in Prometheus and Grafana; CPU and memory twin modelling moved to 8.4.
 - **8.2 Recovery agent and real restart (done):** a host-side process that can restart exactly three allowlisted containers, one verb, behind an admin token, audited, rate-limited, dry-run-aware; `restart_<service>` actions in the controller.
-- **8.3 Learned detector:** Isolation Forest trained on healthy demo traffic (`iforest.1`), run beside the rule detector, compared with it per fault type (detection, false positives, MTTD).
+- **8.3 Learned detector:** Isolation Forest trained on healthy demo traffic (`iforest.2`), run beside the rule detector, compared with it per fault type (detection, false positives, MTTD).
 - **8.4 Strategy registry and twin action models:** several candidate strategies per fault (clear, restart, wait, shed load, throttle, fail fast) with documented trigger, rule, execution and verification.
 - **8.5 Twin-driven strategy selection:** the twin simulates every candidate, scores and ranks them with an explained score; the winner goes to the existing guarded controller (`controller-rules.3` if behaviour changes; owner merges).
 - **8.6 Calibration and simulation-to-reality:** the twin's models fitted to live measurements; every real recovery records predicted vs measured results.

@@ -1,4 +1,4 @@
-"""Isolation Forest models, one per service (Phase 8, slice 8.3, decisions D20 and D22).
+"""Isolation Forest models, two per service: all features and a small resource forest (Phase 8, slice 8.3, decisions D20 and D22).
 
 An Isolation Forest learns what normal looks like and scores how easy a new point is to
 isolate from it. We report ``anomaly_score = -score_samples``: about 0.4 to 0.5 for ordinary
@@ -19,7 +19,7 @@ from sklearn.ensemble import IsolationForest
 
 from ml.features import FEATURE_NAMES
 
-MODEL_VERSION = "iforest.1"
+MODEL_VERSION = "iforest.2"
 N_ESTIMATORS = 200
 SEED = 7
 

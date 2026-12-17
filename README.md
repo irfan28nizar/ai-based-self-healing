@@ -200,7 +200,7 @@ Metrics: top-1 and top-2 accuracy (a justified abstention counts for top-1; `top
 
 ## Learned detector: Isolation Forest (Phase 8)
 
-`ml-detector` (`http://localhost:8008`) runs beside the rule detector. It scores each service every 10 s with an Isolation Forest trained only on healthy behaviour (`ml/models/iforest.1/`), opens an anomaly after the score stays over the service's threshold for 20 s and resolves after 30 s of normal scores. Anomalies have the rule detector's shape plus `source`, `score`, `threshold` and `top_features`. It only reports; it contains no code that approves or acts.
+`ml-detector` (`http://localhost:8008`) runs beside the rule detector. It scores each service every 10 s with two Isolation Forests (all features, and a resource forest on request rate, CPU and memory) trained only on healthy behaviour (`ml/models/iforest.2/`), opens an anomaly after the score stays over the service's threshold for 20 s and resolves after 30 s of normal scores. Anomalies have the rule detector's shape plus `source`, `score`, `threshold` and `top_features`. It only reports; it contains no code that approves or acts.
 
 ```bash
 curl localhost:8008/anomalies        # active anomalies, same shape as :8004
@@ -213,7 +213,7 @@ Retrain from healthy data (needs the stack up, takes an hour of traffic):
 .venv/bin/pip install -r requirements-dev.txt                    # includes scikit-learn
 .venv/bin/python -m ml.healthy_traffic --minutes 60              # note the printed start time
 .venv/bin/python -m ml.collect --start <start> --end <end> --out ml/data/healthy.csv
-.venv/bin/python -m ml.train --data ml/data/healthy.csv --traffic-start <start> --out ml/models/iforest.1
+.venv/bin/python -m ml.train --data ml/data/healthy.csv --traffic-start <start> --out ml/models/iforest.2
 .venv/bin/python -m ml.compare_live --reps 2                     # rules vs learned on every fault, writes ml/reports/
 ```
 
