@@ -157,10 +157,11 @@ One branch and PR per slice, prefix `phase8/`. Each slice ends with a demo step 
   - [ ] `services/ml_detector` with debounce and the shared anomaly shape; Compose service; recorder and analyzer accept `source: isolation_forest` anomalies.
   - [ ] Detector comparison report: rules vs Isolation Forest on every fault type (detection, false positives, MTTD).
   - [ ] Demo: inject CPU or latency drift and show which detector fires first.
-- [ ] **8.4 Strategy registry and twin action models** (branch `phase8/8.4-strategies`)
-  - [ ] Action registry entries for every strategy in section 6 (clear, restart, wait, shed load, throttle, fail fast), each with trigger, decision rule, execution method and verification step documented.
-  - [ ] Service-side endpoints for shed load, throttle and fail fast (bounded, reversible, audited).
-  - [ ] Twin models for each action and fault (initial values; calibrated in 8.6).
+- [x] **8.4 Strategy registry and twin action models** (branch `phase8/8.4-strategies`)
+  - [x] Action registry entries for every strategy in section 6 (clear, restart, wait, shed load, throttle, fail fast), each with trigger, decision rule, execution method and verification step documented (`strategy/catalogue.py`; `wait` is the absence of an action).
+  - [x] Service-side endpoints for shed load, throttle and fail fast (bounded, reversible, audited): `GET/POST /admin/mitigation`, auto-expiring.
+  - [x] Twin models for each action and fault (initial values; calibrated in 8.6): `strategy/` package and `strategy/calibration.json`.
+  - [x] Analyzer: CPU and memory causes from the learned detector (`rca-rules.3`).
 - [ ] **8.5 Twin-driven strategy selection** (branch `phase8/8.5-selection`)
   - [ ] `strategy/` package: candidates, simulate, score, rank, deterministic and offline.
   - [ ] Controller `/strategies` endpoint and proposals that carry the ranked list; incident record stores it.
@@ -177,6 +178,13 @@ One branch and PR per slice, prefix `phase8/`. Each slice ends with a demo step 
   - [ ] Final evaluation report with the design document's metrics (section 12); roadmap, README and continuation prompt updated.
 
 ### Slice notes
+
+**8.4 (2026-12-17).**
+- `services/shared/failure_control.py`: `MitigationKind` (`shed_load`, `throttle`, `fail_fast`) behind `GET/POST /admin/mitigation` on all three services, validated and bounded (`max_duration_seconds` at most 600, default 120, then it ends by itself). Shed load refuses exactly the configured fraction of requests with 503 (deterministic, never `/admin`, `/metrics` or `/health`). Throttle cuts a CPU fault's burn to a quarter. Fail fast is order-service only and answers 503 without calling its dependencies. None of them removes a fault.
+- `strategy/` (offline, no network, clock or randomness; a test scans the source): the catalogue (which strategy applies to which fault, with trigger, decision rule, execution and verification text), `classify` (analyzer diagnosis to fault class and faulty service), `simulate` (1 s ticks on a virtual clock using calibrated action models) and `rank` (fixed weighted score, D23: `1.0 * recovery seconds + 0.5 * failed requests + 30 * risk`; a candidate that does not restore health is charged 500 s instead of a recovery time, so it ranks last; `wait` is always a candidate). `strategy/calibration.json` holds **initial** values; slice 8.6 replaces them with values fitted from live runs.
+- Controller registry gains seven mitigation actions (kind `mitigation`, postconditions written as boolean PromQL so the equality check still works) and the evaluation's action table knows them. Selecting among them is slice 8.5.
+- Analyzer `rca-rules.3`: when `ML_DETECTOR_URL` is set, a learned anomaly whose strongest feature is `cpu_cores` or `memory_mb` on a service the rules say nothing about becomes a medium-confidence `cpu_saturation:<svc>` or `memory_pressure:<svc>` diagnosis. It is best effort: an unreachable learned detector changes nothing. Goldens changed only in `rules_version`/`config_hash`; the evaluation baseline changed only in the analyzer version string; the twin compare shows no differences.
+- Tests: 374 before the new analyzer tests; new files `test_mitigation.py`, `test_strategy.py` (24), `test_strategy_registry.py`, `test_analyzer_resource.py`.
 
 **8.2 (2026-12-17), approved by the owner and merged (D28: the PR bumps `controller-rules.3`).**
 - `recovery_agent/` (host process, `python -m recovery_agent`, `127.0.0.1:8009`): `POST /restart/{service}` for exactly `user-service`, `order-service`, `payment-service`; the command is one fixed list (`docker compose -f <file> restart -t 10 <service>`, no shell); admin token; at most one restart per service per 30 s; kill-switch file and `POST /kill-switch`; one JSON audit line per request including refusals; the token is never written anywhere. 30 tests, including one that scans the source for a shell or any other Docker verb.

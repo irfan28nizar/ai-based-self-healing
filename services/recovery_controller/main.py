@@ -159,6 +159,41 @@ for _service in ("user-service", "order-service", "payment-service"):
     _entry = _restart_entry(_service)
     ACTION_REGISTRY[_entry["action_id"]] = _entry
 
+# Mitigation actions (slice 8.4): bounded stabilisers served by each service's own
+# /admin/mitigation endpoint. They expire by themselves and remove no fault, so the twin ranks
+# them below an action that restores health unless they score better.
+MITIGATION_SECONDS = 120
+LATENCY_POSTCONDITION = (
+    'histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{{service="{service}"}}[30s]))) < bool 1'
+)
+
+
+def _mitigation_entry(strategy: str, service: str, payload: dict[str, Any], postcondition: str) -> dict[str, Any]:
+    action_id = f"{strategy}_{service.replace('-service', '')}_service"
+    return {
+        "action_id": action_id,
+        "kind": "mitigation",
+        "target_service": service,
+        "endpoint": "/admin/mitigation",
+        "payload": {**payload, "max_duration_seconds": MITIGATION_SECONDS},
+        "liveness_query": f'up{{job="{service}"}}',
+        "postcondition_query": postcondition,
+        "postcondition_target": 1.0,
+    }
+
+
+for _service in ("user-service", "order-service", "payment-service"):
+    for _entry in (
+        _mitigation_entry("throttle", _service, {"kind": "throttle"},
+                          f'rate(process_cpu_seconds_total{{job="{_service}"}}[30s]) < bool 0.4'),
+        _mitigation_entry("shed_load", _service, {"kind": "shed_load", "shed_fraction": 0.5},
+                          LATENCY_POSTCONDITION.format(service=_service)),
+    ):
+        ACTION_REGISTRY[_entry["action_id"]] = _entry
+_entry = _mitigation_entry("fail_fast", "order-service", {"kind": "fail_fast"},
+                           LATENCY_POSTCONDITION.format(service="order-service"))
+ACTION_REGISTRY[_entry["action_id"]] = _entry
+
 RESTART_ACTION_BY_SERVICE: dict[str, str] = {
     "user-service": "restart_user_service",
     "order-service": "restart_order_service",

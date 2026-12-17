@@ -18,13 +18,18 @@ from services.shared.clock import Clock
 from services.shared.observability import metrics_response
 from services.shared.versioning import stamp
 
-RULES_VERSION = "rca-rules.2"
+RULES_VERSION = "rca-rules.3"
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger(__name__)
 
 PROMETHEUS_URL = os.getenv("PROMETHEUS_URL", "http://localhost:9090").rstrip("/")
 DETECTOR_URL = os.getenv("DETECTOR_URL", "http://localhost:8004").rstrip("/")
+# Learned detector (Phase 8, slice 8.3). Optional and best effort: empty means off, and an
+# unreachable learned detector never makes the analyzer unhealthy (the rule detector is the baseline).
+ML_DETECTOR_URL = os.getenv("ML_DETECTOR_URL", "").rstrip("/")
+# Top contributing feature of a learned anomaly -> the resource cause it supports.
+RESOURCE_FEATURES = {"cpu_cores": ("cpu_saturation", "CPU saturation"), "memory_mb": ("memory_pressure", "memory pressure")}
 EVALUATION_INTERVAL = max(1, int(os.getenv("RCA_EVALUATION_INTERVAL_SECONDS", "10")))
 REQUEST_TIMEOUT = max(1, float(os.getenv("RCA_REQUEST_TIMEOUT_SECONDS", "3")))
 WINDOW = os.getenv("RCA_WINDOW", "2m")
@@ -124,6 +129,41 @@ class Analyzer:
         except (httpx.HTTPError, ValueError, KeyError) as error:
             ANALYZER_QUERY_ERRORS.inc()
             raise RuntimeError(f"Prometheus query failed: {error}") from error
+
+    async def read_ml_anomalies(self) -> list[dict[str, Any]]:
+        """Active learned-detector anomalies, or [] when it is off or unreachable."""
+        if not ML_DETECTOR_URL:
+            return []
+        try:
+            response = await self.client.get(f"{ML_DETECTOR_URL}/anomalies")
+            response.raise_for_status()
+            return response.json().get("active", [])
+        except (httpx.HTTPError, ValueError, KeyError):
+            return []
+
+    def make_resource_diagnosis(self, service: str, anomaly: dict[str, Any], feature: str) -> dict[str, Any]:
+        """A diagnosis from a learned anomaly whose strongest feature is CPU or memory."""
+        code, label = RESOURCE_FEATURES[feature]
+        top = next((f for f in anomaly.get("top_features", []) if f.get("feature") == feature), {})
+        return {
+            "service": service,
+            "status": "diagnosed",
+            "related_anomaly_ids": [anomaly.get("id")],
+            "updated_at": iso(self._now()),
+            **stamp(RULES_VERSION, self.cfg),
+            "hypotheses": [{
+                "cause": f"{service} {label}",
+                "cause_code": f"{code}:{service}",
+                "rank": 1,
+                "confidence": "medium",
+                "explanation": f"The learned detector scored {service} as unusual and {feature} moved furthest from its healthy range. The rule detector does not see this signal, so this is one detector's evidence, not proof.",
+                "evidence": [
+                    {"signal": "learned anomaly score", "observed": anomaly.get("score"), "threshold": f">={anomaly.get('threshold')}", "window": "30s", "promql": "ml_anomaly_score", "observed_at": iso(self._now()), "dependency": "none", "unit": "score"},
+                    {"signal": f"{feature} vs healthy", "observed": top.get("value"), "threshold": f"typical {top.get('typical')}", "window": "30s", "promql": feature, "observed_at": iso(self._now()), "dependency": "none", "unit": feature},
+                ],
+            }],
+            "missing_evidence": ["Resource causes rest on the learned detector alone; no rule signal confirms them."],
+        }
 
     async def read_anomalies(self) -> list[dict[str, Any]]:
         try:
@@ -352,13 +392,20 @@ class Analyzer:
         }
 
     async def evaluate(self) -> None:
-        anomalies, signals = await asyncio.gather(self.read_anomalies(), self.collect_signals())
+        anomalies, signals, ml_anomalies = await asyncio.gather(self.read_anomalies(), self.collect_signals(), self.read_ml_anomalies())
         grouped: dict[str, list[dict[str, Any]]] = {}
         for anomaly in anomalies:
             service = anomaly.get("service")
             if service in SERVICES:
                 grouped.setdefault(service, []).append(anomaly)
         diagnoses = [self.make_diagnosis(service, items, signals) for service, items in sorted(grouped.items())]
+        # Resource causes: only for a service the rules say nothing about.
+        for anomaly in ml_anomalies:
+            service = anomaly.get("service")
+            top = (anomaly.get("top_features") or [{}])[0].get("feature")
+            if service in SERVICES and service not in grouped and top in RESOURCE_FEATURES and signals["up"].get(service) != 0:
+                diagnoses.append(self.make_resource_diagnosis(service, anomaly, top))
+        diagnoses.sort(key=lambda item: item["service"])
         current = {item["service"]: item for item in diagnoses}
         for service, diagnosis in current.items():
             signature = repr([(h["cause"], h["confidence"]) for h in diagnosis["hypotheses"]])

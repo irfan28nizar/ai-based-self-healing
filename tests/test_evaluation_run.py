@@ -45,7 +45,7 @@ def test_safety_invariants_hold_across_the_synthetic_set(synthetic):
 
 def test_f12_onset_misattribution_is_fixed_in_every_phase(synthetic):
     """F12 (slice 7.5): no diagnosis blamed a wrong service at fault onset any more."""
-    assert synthetic["rules"]["analyzer"] == "rca-rules.2"
+    assert synthetic["rules"]["analyzer"] == "rca-rules.3"
     assert synthetic["summary"]["time_wrong"]["total_seconds"] == 0
     onset = next(c for c in synthetic["cases"] if c["id"] == "onset_misattribution")
     assert onset["phases"][0]["time_wrong"] == 0 and onset["phases"][0]["time_to_correct"] <= 30

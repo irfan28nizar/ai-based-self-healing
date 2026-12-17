@@ -73,7 +73,7 @@ def test_display_cause_text_still_drives_the_controllers_action_mapping():
 
 def test_every_decision_output_is_stamped_with_its_component_version():
     assert det.RULES_VERSION == "detector-rules.1"
-    assert rca.RULES_VERSION == "rca-rules.2"
+    assert rca.RULES_VERSION == "rca-rules.3"
     assert rc.RULES_VERSION == "controller-rules.3"
     for name in ("controller_lifecycle_succeeded",):
         text = (GOLDEN / f"{name}.json").read_text()
