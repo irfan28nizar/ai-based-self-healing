@@ -229,6 +229,26 @@
       "targets": [{"expr": "sum by (outcome) (increase(rec_incidents_closed_total[24h])) > 0", "format": "table", "instant": true, "refId": "A"}],
       "title": "Incidents closed by outcome (last 24h)",
       "type": "table"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "percentunit", "color": {"mode": "palette-classic"}}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 65},
+      "id": 22,
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "targets": [{"expr": "rate(process_cpu_seconds_total{job=~\"user-service|order-service|payment-service\"}[30s])", "legendFormat": "{{job}}", "refId": "A"}],
+      "title": "CPU use by service (share of one core)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "bytes", "color": {"mode": "palette-classic"}}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 65},
+      "id": 23,
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "targets": [{"expr": "process_resident_memory_bytes{job=~\"user-service|order-service|payment-service\"}", "legendFormat": "{{job}}", "refId": "A"}],
+      "title": "Memory in use by service",
+      "type": "timeseries"
     }
   ],
   "refresh": "5s",
