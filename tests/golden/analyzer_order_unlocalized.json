@@ -30,7 +30,7 @@
   "related_anomaly_ids": [
     "order-service:elevated_error_rate"
   ],
-  "rules_version": "rca-rules.2",
+  "rules_version": "rca-rules.3",
   "service": "order-service",
   "status": "insufficient_evidence",
   "updated_at": "2026-12-01T00:00:00Z"

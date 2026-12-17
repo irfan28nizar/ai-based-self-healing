@@ -25,7 +25,7 @@
   "related_anomaly_ids": [
     "user-service:target_unavailable"
   ],
-  "rules_version": "rca-rules.2",
+  "rules_version": "rca-rules.3",
   "service": "user-service",
   "status": "diagnosed",
   "updated_at": "2026-12-01T00:00:00Z"

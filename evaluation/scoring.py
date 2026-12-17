@@ -34,6 +34,9 @@ ACTION_SERVICE = {
     "restart_payment_service": "payment-service",
     "restart_user_service": "user-service",
     "restart_order_service": "order-service",
+    # Phase 8, slice 8.4: mitigations target the service they stabilise.
+    **{f"{kind}_{name}_service": f"{name}-service" for kind in ("throttle", "shed_load") for name in ("user", "order", "payment")},
+    "fail_fast_order_service": "order-service",
 }
 BANDS = ("high", "medium", "low")
 

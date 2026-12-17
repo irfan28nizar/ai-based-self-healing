@@ -3,7 +3,7 @@ from uuid import uuid4
 from fastapi import FastAPI, Request
 from pydantic import BaseModel, Field
 
-from services.shared.failure_control import FailureConfiguration, FailureController
+from services.shared.failure_control import FailureConfiguration, FailureController, mitigation_router
 from services.shared.observability import (
     instrument_requests,
     metrics_response,
@@ -56,3 +56,5 @@ async def get_failure_configuration() -> FailureConfiguration:
 @app.post("/admin/failure", response_model=FailureConfiguration)
 async def set_failure_configuration(configuration: FailureConfiguration) -> FailureConfiguration:
     return failure_controller.configure(configuration)
+
+app.include_router(mitigation_router(failure_controller))

@@ -66,7 +66,7 @@ def test_the_recent_window_is_part_of_the_config_hash_and_the_rules_are_versione
 
     assert main.AnalyzerConfig().recent_window == "15s"
     assert config_hash(main.AnalyzerConfig()) != config_hash(main.AnalyzerConfig(recent_window="30s"))
-    assert main.RULES_VERSION == "rca-rules.2"
+    assert main.RULES_VERSION == "rca-rules.3"
 
 
 @pytest.mark.asyncio
