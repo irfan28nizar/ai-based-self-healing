@@ -151,12 +151,12 @@ One branch and PR per slice, prefix `phase8/`. Each slice ends with a demo step 
   - [x] Live check: reachability from the controller container, crash a service, approve a restart, verify recovery.
   - [x] Tests: the agent refuses unknown services, extra arguments and missing tokens; no other Docker verb exists in its source (enforced by a test).
   - [x] Demo: crash the payment service, approve the restart, watch it recover.
-- [ ] **8.3 Learned detector: Isolation Forest** (branch `phase8/8.3-iforest`)
-  - [ ] Healthy data collection script and checked-in dataset with manifest.
-  - [ ] Training script, saved model and metadata (`iforest.1`), threshold from held-out healthy data.
-  - [ ] `services/ml_detector` with debounce and the shared anomaly shape; Compose service; recorder and analyzer accept `source: isolation_forest` anomalies.
-  - [ ] Detector comparison report: rules vs Isolation Forest on every fault type (detection, false positives, MTTD).
-  - [ ] Demo: inject CPU or latency drift and show which detector fires first.
+- [x] **8.3 Learned detector: Isolation Forest** (branch `phase8/8.3-iforest`)
+  - [x] Healthy data collection script and checked-in dataset with manifest (`ml/collect.py`, `ml/healthy_traffic.py`, `ml/data/healthy.csv`, `ml/data/MANIFEST.json`).
+  - [x] Training script, saved model and metadata (`iforest.1`), threshold from healthy calibration data, held-out healthy cycle reported (`ml/train.py`, `ml/models/iforest.1/`).
+  - [x] `services/ml_detector` with debounce and the shared anomaly shape; Compose service on port 8008 and a Prometheus scrape job. The analyzer reads its anomalies for CPU and memory causes (slice 8.4, `rca-rules.3`); the recorder still reads only the rule detector's anomalies (the learned detector's evidence reaches the incident record through the diagnosis).
+  - [x] Detector comparison report: rules vs Isolation Forest on every fault type (detection, false positives, MTTD), live (`ml/reports/live_comparison.md`).
+  - [x] Demo: inject CPU or mild latency drift and show which detector fires first (only the learned detector fires; `docs/DEMO.md` sections 2.3 and 2.5).
 - [x] **8.4 Strategy registry and twin action models** (branch `phase8/8.4-strategies`)
   - [x] Action registry entries for every strategy in section 6 (clear, restart, wait, shed load, throttle, fail fast), each with trigger, decision rule, execution method and verification step documented (`strategy/catalogue.py`; `wait` is the absence of an action).
   - [x] Service-side endpoints for shed load, throttle and fail fast (bounded, reversible, audited): `GET/POST /admin/mitigation`, auto-expiring.
@@ -178,6 +178,13 @@ One branch and PR per slice, prefix `phase8/`. Each slice ends with a demo step 
   - [ ] Final evaluation report with the design document's metrics (section 12); roadmap, README and continuation prompt updated.
 
 ### Slice notes
+
+**8.3 (2026-12-17).**
+- Data and model: `python -m ml.healthy_traffic --minutes 60` sent 11,721 orders (a repeating 10-minute cycle at 0, 1, 3, 6, 2 and 8 orders/s) with no fault injected; `python -m ml.collect` stored 1,029 rows (343 per service, 30 s windows every 10 s, the first 180 s skipped) with a manifest and checksum. `python -m ml.train` fits one `IsolationForest` (200 trees, fixed seed) per service. Cycles 0 to 3 train, cycle 4 chooses the threshold (the lowest grid percentile with zero debounced alerts), cycle 5 is held out: false alerts on it were 1, 1 and 0 (user, order, payment) with 3, 4 and 0 of 61 windows over the threshold.
+- Findings that shaped the design: a forest cannot see a feature that is constant in healthy data (error ratio and dependency failure rate are always 0), so those training columns get a tiny seeded jitter (recorded in the metadata) and `dependency_failure_rate` is dropped for services that cannot have one; scores saturate outside the healthy range and a single moving feature is diluted by the others. Both are visible in the live results below and were not tuned away.
+- Live comparison (`ml/reports/live_comparison.md`, 2 repetitions per fault, 90 s watch, steady 3 orders/s): the rule detector found crash 2/2 (about 25 s), error 2/2 (30 s), dependency failure 2/2 (28 s), severe latency 2/2 (68 s) and missed mild latency (0.4 s), CPU and memory. The Isolation Forest found crash 2/2 (28 and 36 s), severe latency 2/2 (34 and 38 s, faster than the rules), mild latency 2/2 (26 to 28 s), CPU 2/2 (28 s) and missed error bursts, dependency failure and memory. A 300 s healthy soak raised no anomaly in either detector. The two detectors are complementary, which is why both run. Memory pressure is detected by neither (the learned model sees 250 MB of growth as one diluted feature); this is reported as measured.
+- Not done here: the incident recorder does not poll the learned detector (a diagnosis carries the evidence instead), and no per-feature-group models were built (an experiment on synthetic data helped CPU and memory but not error ratio and was not adopted without live evidence).
+- Limits: the model is only as good as "normal = demo traffic"; idle periods are rare in training data; model files are pickles and must come from the repository only (the loader checks the library version and feature list).
 
 **8.5 (2026-12-17).** `controller-rules.4`, flag `RC_STRATEGY_SELECTION` (off in code, on in Compose). The controller classifies the leading diagnosis, ranks every candidate strategy with `strategy.rank` and proposes the winner's registry action; proposals, `GET /strategies`, `GET /strategies/{fault_class}` and the incident record carry the ranked table (score, predicted recovery time, predicted failed requests, restores health, risk, action id). Waiting winning creates no proposal. Request rate for the simulation is a setting (`RC_STRATEGY_RATE_PER_SECOND`), and the winner for each fault class with the initial calibration is: crash restart, error clear, latency clear, dependency clear, CPU restart, memory restart. 391 tests.
 

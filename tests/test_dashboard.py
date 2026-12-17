@@ -7,6 +7,7 @@ from prometheus_client import Counter, Gauge
 
 from services.anomaly_detector import main as detector
 from services.incident_recorder import main as recorder
+from services.ml_detector import main as ml_detector
 from services.recovery_controller import main as controller
 from services.root_cause_analyzer import main as analyzer
 
@@ -18,7 +19,7 @@ PROMETHEUS = (ROOT / "monitoring/prometheus.yml").read_text()
 def exported_metrics():
     """metric name -> label names, for every Counter/Gauge the decision and recorder services define."""
     found = {}
-    for module in (detector, analyzer, controller, recorder):
+    for module in (detector, analyzer, controller, recorder, ml_detector):
         for value in vars(module).values():
             if isinstance(value, (Counter, Gauge)):
                 name = value._name + ("_total" if isinstance(value, Counter) else "")
@@ -44,17 +45,18 @@ def test_every_rc_and_rec_metric_in_a_query_is_exported_with_those_labels():
     metrics = exported_metrics()
     seen = set()
     for pid, title, expr in queries():
-        for name in re.findall(r"\b(rc_[a-z_]+|rec_[a-z_]+)\b", expr):
+        for name in re.findall(r"\b(rc_[a-z_]+|rec_[a-z_]+|ml_[a-z_]+)\b", expr):
             assert name in metrics, f"panel {pid} ({title}) queries unknown metric {name}"
             seen.add(name)
         for group in re.findall(r"by \(([^)]*)\)", expr):
-            names = set(re.findall(r"rc_[a-z_]+|rec_[a-z_]+", expr))
+            names = set(re.findall(r"rc_[a-z_]+|rec_[a-z_]+|ml_[a-z_]+", expr))
             labels = {label.strip() for label in group.split(",")}
             if names:
                 assert any(labels <= set(metrics[n]) for n in names), f"panel {pid}: {labels} not labels of {names}"
     assert {"rc_controller_healthy", "rc_dry_run_active", "rc_kill_switch_active", "rc_action_held",
             "rc_proposals_created_total", "rc_proposals_denied_total", "rc_actions_total",
-            "rec_recorder_healthy", "rec_incident_open", "rec_source_up", "rec_incidents_closed_total"} <= seen
+            "rec_recorder_healthy", "rec_incident_open", "rec_source_up", "rec_incidents_closed_total",
+            "ml_anomaly_score", "ml_anomaly_threshold", "ml_anomaly_active"} <= seen
 
 
 def test_every_service_that_exports_metrics_is_scraped():
