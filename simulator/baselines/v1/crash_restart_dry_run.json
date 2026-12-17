@@ -1,0 +1,33 @@
+{
+  "failed_checks": [],
+  "known_failure": null,
+  "metrics": {
+    "abstentions": 2,
+    "anomalies_opened": 3,
+    "assessment": "detected",
+    "detection_delay_seconds": 20,
+    "diagnosis_delay_seconds": 23,
+    "diagnosis_events": 2,
+    "false_actions": 0,
+    "insufficient_evidence_share": 0.0,
+    "missed_detections": 0,
+    "proposals_created": 1,
+    "time_to_proposal_seconds": 37,
+    "time_to_recovery_seconds": null
+  },
+  "outcome": "pass",
+  "scenario": "crash_restart_dry_run",
+  "simulated": true,
+  "timeline": [
+    "t=  60 fault service=payment mode=target_down",
+    "t=  80 anomaly_opened id=order-service:dependency_failures severity=warning",
+    "t=  80 anomaly_opened id=payment-service:target_unavailable severity=critical",
+    "t=  83 diagnosis service=order-service cause=payment-service is unavailable confidence=high status=diagnosed",
+    "t=  83 diagnosis service=payment-service cause=payment-service is unavailable confidence=high status=diagnosed",
+    "t=  97 policy service=order-service action_id=restart_payment_service allowed=True reason=",
+    "t=  97 policy service=payment-service allowed=False reason=duplicate_active_proposal",
+    "t=  97 proposal_created status=dry_run action_id=restart_payment_service proposal_id=sim-0001",
+    "t= 100 anomaly_opened id=order-service:elevated_error_rate severity=warning",
+    "t= 112 policy service=order-service allowed=False reason=duplicate_active_proposal"
+  ]
+}

@@ -145,12 +145,12 @@ One branch and PR per slice, prefix `phase8/`. Each slice ends with a demo step 
   - [x] Crash (`restart: "no"` in Compose; process exit), CPU burn and memory growth, each injectable and clearable through the service's `/admin/failure` endpoint (latency and error already existed as `slow` and `error`), and visible in Prometheus through the process CPU and memory metrics. CPU and memory faults end by themselves after `max_duration_seconds`.
   - [x] Twin coverage: crash, error, latency and dependency failure are already modelled and have scenarios with truth (`payment_target_down`, `payment_injected_500/503`, `slow_dependency`, `order_only_fault`). **CPU and memory are not modelled in the twin yet**; that moves to slice 8.4 together with the twin's action models, because the twin needs a resource model for them. Existing baselines are unchanged.
   - [x] Demo: inject each fault, watch it in Grafana (two new panels: CPU use and memory by service).
-- [ ] **8.2 Recovery agent and real restart action** (branch `phase8/8.2-agent`)
-  - [ ] `recovery_agent/` host process as in section 7; admin token for approve, kill-switch, hold release and the agent; audit log; rate limit; own kill switch.
-  - [ ] `restart_<service>` actions in the controller registry (postcondition: `up` back to 1 and 5xx ratio 0), calling the agent only outside dry-run and after approval.
-  - [ ] Live check: reachability from the controller container, crash a service, approve a restart, verify recovery.
-  - [ ] Tests: the agent refuses unknown services, extra arguments and missing tokens; no other Docker verb exists in its source (enforced by a test).
-  - [ ] Demo: crash the payment service, approve the restart, watch it recover.
+- [x] **8.2 Recovery agent and real restart action** (branch `phase8/8.2-agent`)
+  - [x] `recovery_agent/` host process as in section 7; admin token for approve, kill-switch, hold release and the agent; audit log; rate limit; own kill switch.
+  - [x] `restart_<service>` actions in the controller registry (postcondition: `up` back to 1 and 5xx ratio 0), calling the agent only outside dry-run and after approval.
+  - [x] Live check: reachability from the controller container, crash a service, approve a restart, verify recovery.
+  - [x] Tests: the agent refuses unknown services, extra arguments and missing tokens; no other Docker verb exists in its source (enforced by a test).
+  - [x] Demo: crash the payment service, approve the restart, watch it recover.
 - [ ] **8.3 Learned detector: Isolation Forest** (branch `phase8/8.3-iforest`)
   - [ ] Healthy data collection script and checked-in dataset with manifest.
   - [ ] Training script, saved model and metadata (`iforest.1`), threshold from held-out healthy data.
@@ -177,6 +177,15 @@ One branch and PR per slice, prefix `phase8/`. Each slice ends with a demo step 
   - [ ] Final evaluation report with the design document's metrics (section 12); roadmap, README and continuation prompt updated.
 
 ### Slice notes
+
+**8.2 (2026-12-17), approved by the owner and merged (D28: the PR bumps `controller-rules.3`).**
+- `recovery_agent/` (host process, `python -m recovery_agent`, `127.0.0.1:8009`): `POST /restart/{service}` for exactly `user-service`, `order-service`, `payment-service`; the command is one fixed list (`docker compose -f <file> restart -t 10 <service>`, no shell); admin token; at most one restart per service per 30 s; kill-switch file and `POST /kill-switch`; one JSON audit line per request including refusals; the token is never written anywhere. 30 tests, including one that scans the source for a shell or any other Docker verb.
+- `services/shared/auth.py`: one `ADMIN_TOKEN` (at least 16 characters) guards controller approve, kill switch and hold release and all agent writes; a missing or short token makes them return 503 (fail closed), a wrong one 401. Reads stay open. Tests get a known token from `tests/conftest.py`.
+- Controller (`controller-rules.3`): `restart_<svc>_service` registry actions (kind `restart`, verified by `up` == 1, so no traffic is needed); `ControllerConfig.restart_enabled` (set by `RC_AGENT_URL`, default off) maps `dependency_unavailable:` and `target_unavailable:` causes to the restart; `call_agent` sends the token to `/restart/<name>`; dry-run and the kill switch never reach it. 34 tests.
+- Twin and evaluation: a simulated agent restart in the harness (`World.agent_restart`), two new scenarios (`crash_restart`, `crash_restart_dry_run`), baselines extended by those two cases only; existing scenarios and cases unchanged, unsafe proposals 0, top-1 25/25. The evaluation's action table needed the three restart actions (an action missing from it scores as unsafe, which is the intended default); a test now keeps it in step with the registry.
+- Goldens: only `rules_version` and `config_hash` changed (four controller lifecycle files), diff reviewed.
+- Live check on Compose with the host agent: the container reached the agent through `host.docker.internal` (the agent saw `127.0.0.1`), so the socket-proxy fallback in section 7 is not needed. A payment crash under traffic was proposed as `restart_payment_service` about 40 s later; approved with the token, the agent restarted the container, the controller verified `up` and marked it `succeeded`, the incident recorder stored the action. Negative checks all behaved (401 without token, 404 unknown service, 429 second restart, 403 with the agent kill switch). Details in `evaluation/PROMOTIONS.md`.
+- Not done in this slice: restart downtime is not modelled in the twin yet (the simulated restart is instant), and the controller proposes a restart only for a target that is down. Choosing among restart, clear and wait for other faults is slices 8.4 and 8.5.
 
 **8.1 (2026-12-17).** `services/shared/failure_control.py` gains the modes `crash`, `cpu` and `memory` (all three services share it) plus the settings `cpu_intensity`, `memory_mb` and `max_duration_seconds`. Crash exits the process through an injectable `exit_fn` after a 0.5 s delay so the reply is sent first. CPU runs a duty-cycle burner thread; memory grows a list of touched 10 MB chunks owned by its own thread, so clearing cannot leave memory behind. The existing clear call `{"enabled": false}` still works for all modes, so the controller's `clear_*_failure` actions are unchanged. 18 new tests (`tests/test_failure_modes.py`); 275 tests pass; the twin and evaluation baselines are unchanged.
 

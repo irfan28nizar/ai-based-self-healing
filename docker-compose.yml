@@ -93,7 +93,8 @@ services:
       USER_SERVICE_URL: http://user-service:8000
       PAYMENT_SERVICE_URL: http://payment-service:8000
       ORDER_SERVICE_URL: http://order-service:8000
-      RC_DRY_RUN: "true"
+      # Dry-run stays the default. For the live demo: RC_DRY_RUN=false docker compose up -d
+      RC_DRY_RUN: "${RC_DRY_RUN:-true}"
       RC_KILL_SWITCH: "false"
       RC_EVALUATION_INTERVAL_SECONDS: "15"
       RC_REQUEST_TIMEOUT_SECONDS: "3"
@@ -103,10 +104,18 @@ services:
       RC_INCIDENT_QUIET_SECONDS: "120"
       # Injected failures diagnose as "medium"; use "high,medium" to demo them (see README).
       RC_ALLOWED_CONFIDENCE: "high"
+      # Phase 8: the host-side recovery agent that can restart the three services.
+      # Start it first: ADMIN_TOKEN=<token> python -m recovery_agent
+      RC_AGENT_URL: http://host.docker.internal:8009
+      # The shared admin token (approve, kill switch, hold release, agent). Never committed;
+      # without it those endpoints refuse every request.
+      ADMIN_TOKEN: "${ADMIN_TOKEN:-}"
       RC_VERIFY_WINDOW_SECONDS: "60"
       RC_VERIFY_POLL_SECONDS: "5"
     ports:
       - "8006:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       - root-cause-analyzer
       - prometheus
