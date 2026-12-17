@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import ml.model as model_module
-from ml.features import FEATURE_NAMES, SERVICES, clean, expressions, select, to_vector, used_features
+from ml.features import FEATURE_NAMES, RESOURCE_FEATURES, RESOURCE_SUFFIX, SERVICES, clean, expressions, pick, select, to_vector, units, used_features
 from ml.healthy_traffic import CYCLE, CYCLE_SECONDS
 from ml.model import ModelError, anomaly_scores, explain, load_bundle, save_bundle
 from ml.train import alerts, train
@@ -38,7 +38,14 @@ def healthy_rows(seed=3):
 
 
 def score_of(models, service, vector):
+    """Score from the service's all-feature forest."""
     return float(anomaly_scores(models[service], select(service, vector))[0])
+
+
+def resource_score_of(models, service, vector):
+    """Score from the service's resource forest (request rate, CPU, memory)."""
+    unit = service + RESOURCE_SUFFIX
+    return float(anomaly_scores(models[unit], pick(RESOURCE_FEATURES, vector))[0])
 
 
 @pytest.fixture(scope="module")
@@ -87,7 +94,7 @@ def test_training_is_deterministic():
 
 def test_split_is_by_cycle_and_reports_held_out_numbers(trained):
     _, metadata = trained
-    assert metadata["model_version"] == "iforest.1" and metadata["split_cycles"] == [4, 1, 1]
+    assert metadata["model_version"] == "iforest.2" and metadata["split_cycles"] == [4, 1, 1]
     rows_per_cycle = CYCLE_SECONDS // 10
     for service, info in metadata["services"].items():
         assert info["rows"] == {"train": 4 * rows_per_cycle, "calibration": rows_per_cycle, "test": rows_per_cycle}
@@ -138,7 +145,7 @@ def test_bundle_round_trip_and_safety_checks(trained, tmp_path, monkeypatch):
     models, metadata = trained
     save_bundle(tmp_path, models, metadata)
     loaded, meta = load_bundle(tmp_path)
-    assert set(loaded) == set(SERVICES) and meta["model_version"] == "iforest.1"
+    assert set(loaded) == {unit for service in SERVICES for unit in units(service)} and meta["model_version"] == "iforest.2"
     assert score_of(loaded, "user-service", FAULTS["cpu"]) == score_of(models, "user-service", FAULTS["cpu"])
     with pytest.raises(ModelError, match="no trained model"):
         load_bundle(tmp_path / "missing")
@@ -214,8 +221,8 @@ def test_anomaly_has_the_rule_detectors_shape_plus_learned_fields(trained):
     rule_keys = {"id", "rule", "service", "severity", "status", "first_seen", "last_seen", "resolved_at", "explanation", "rules_version", "config_hash"}
     for anomaly in detector.active():
         assert rule_keys <= set(anomaly)
-        assert anomaly["source"] == "isolation_forest" and anomaly["rules_version"] == "iforest.1"
-        assert anomaly["score"] > anomaly["threshold"] and "Isolation Forest score" in anomaly["explanation"]
+        assert anomaly["source"] == "isolation_forest" and anomaly["rules_version"] == "iforest.2"
+        assert anomaly["score"] > anomaly["threshold"] and "score" in anomaly["explanation"] and anomaly["group"] in ("all", "resource")
     assert len(detector.active()) == 3
 
 
@@ -264,7 +271,7 @@ def test_endpoints(trained, monkeypatch):
     monkeypatch.setattr(ml, "detector", detector)
     client = TestClient(ml.app)
     body = client.get("/anomalies").json()
-    assert body["source"] == "isolation_forest" and body["rules_version"] == "iforest.1" and len(body["active"]) == 3
+    assert body["source"] == "isolation_forest" and body["rules_version"] == "iforest.2" and len(body["active"]) == 3
     scores = client.get("/scores").json()["scores"]
     assert set(scores) == set(SERVICES) and scores["user-service"]["breached"] is True
     health = client.get("/health")
@@ -312,3 +319,15 @@ def test_the_threshold_comes_from_healthy_calibration_data_only(trained):
     _, metadata = trained
     for info in metadata["services"].values():
         assert info["threshold_quantile"] in THRESHOLD_QUANTILES
+
+
+def test_a_service_is_scored_by_both_forests_and_reports_the_one_furthest_over_its_threshold(trained):
+    detector, _ = make_detector(trained)
+    result = detector.score("payment-service", as_values(FAULTS["crash"]))
+    assert result["group"] in ("all", "resource") and result["breached"] is True
+    assert result["score"] > result["threshold"]
+    healthy = detector.score("payment-service", HEALTHY)
+    assert healthy["breached"] is False and healthy["group"] in ("all", "resource")
+    both = {u: float(anomaly_scores(detector.models[u], pick(detector.metadata["services"][u]["features_used"], to_vector(as_values(FAULTS["crash"]))))[0]) - detector.metadata["services"][u]["threshold"]
+            for u in units("payment-service")}
+    assert result["score"] - result["threshold"] == pytest.approx(max(both.values()), abs=1e-3)

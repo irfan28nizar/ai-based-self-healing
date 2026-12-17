@@ -1,6 +1,6 @@
 """Train the per-service Isolation Forests on healthy data.
 
-    python -m ml.train --data ml/data/healthy.csv --traffic-start <epoch> --out ml/models/iforest.1
+    python -m ml.train --data ml/data/healthy.csv --traffic-start <epoch> --out ml/models/iforest.2
 
 Healthy data is split by 10-minute traffic cycle, never at random, so no test window sits
 between training windows: cycles 0-3 train the forest, cycle 4 sets the alert threshold,
@@ -22,7 +22,7 @@ import numpy as np
 import scipy
 import sklearn
 
-from ml.features import FEATURE_NAMES, SERVICES, WINDOW, used_features
+from ml.features import FEATURE_NAMES, SERVICES, WINDOW, unit_features, units
 from ml.healthy_traffic import CYCLE_SECONDS
 from ml.model import MODEL_VERSION, N_ESTIMATORS, SEED, anomaly_scores, feature_stats, fit, save_bundle
 
@@ -87,9 +87,10 @@ def train(
     train_cycles, calib_cycles, _ = split
     models: dict[str, Any] = {}
     services: dict[str, Any] = {}
-    for service, items in rows.items():
+    work = [(unit, items) for service, items in rows.items() for unit in units(service)]
+    for service, items in work:  # `service` is a model key: the service, or "<service>#resource"
         cycle = np.array([int((t - traffic_start) // CYCLE_SECONDS) for t, _ in items])
-        names = used_features(service)
+        names = unit_features(service)
         columns = [FEATURE_NAMES.index(n) for n in names]
         X = np.array([v for _, v in items], dtype=float)[:, columns]
         train_mask = cycle < train_cycles
