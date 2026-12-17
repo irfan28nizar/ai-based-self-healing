@@ -1,6 +1,6 @@
 # Phase 8 Plan: Closing the Loop (learned detection, twin-selected recovery, real container restarts)
 
-**Status:** Proposed on 2026-12-17; supersedes the production-hardening plan merged on 2026-12-15 (PR #26), which was written before the owner explained that this is a B.Tech final year project that will not be deployed. Not started. The owner's answers that shaped this plan are in section 2; the decisions in section 13 (D19 to D28) await confirmation, above all D21 (real container restarts), which relaxes a standing safety rule.
+**Status:** Proposed on 2026-12-17; supersedes the production-hardening plan merged on 2026-12-15 (PR #26), which was written before the owner explained that this is a B.Tech final year project that will not be deployed. Not started. The owner's answers that shaped this plan are in section 2; the owner confirmed decisions D19 to D28 as written on 2026-12-17, including D21 (real container restarts through the allowlisted host-side agent, restart only; it relaxes the earlier no-Docker-access rule only that far). Slice 8.0 is still open: the owner has not yet signed the two Phase 7 promotion entries, so no Phase 8 code starts yet.
 
 **Progress convention:** as in Phases 6 and 7, a box is ticked (`[x]`) only once that step is implemented, its tests pass, and (for slices) its PR is merged. Never tick ahead of the work. `[ ]` = not done. This file is the single source of progress for Phase 8.
 
@@ -140,7 +140,7 @@ One branch and PR per slice, prefix `phase8/`. Each slice ends with a demo step 
 
 - [ ] **8.0 Entry gate: decisions and sign-off** (branch `phase8/8.0-gate`)
   - [ ] Owner signs or reverts the two `evaluation/PROMOTIONS.md` entries (C8).
-  - [ ] Owner confirms D19 to D28 (especially D21) in this file.
+  - [x] Owner confirms D19 to D28 (especially D21) in this file. (Confirmed 2026-12-17; D21 covers container restart only. Every other strategy is an HTTP call to a service's own bounded endpoint through the controller.)
 - [ ] **8.1 New fault types and metrics** (branch `phase8/8.1-faults`)
   - [ ] Crash (`restart: "no"` in Compose; process exit), latency, CPU burn, and (last, optional) memory growth, each injectable and clearable through the service's admin endpoint and visible in Prometheus (process CPU and memory metrics exposed).
   - [ ] Twin scenarios and truth for each new fault; existing baselines unchanged except where a new scenario is added.
@@ -195,7 +195,7 @@ Each reported for synthetic and live runs separately, with run counts:
 | Simulation-to-reality consistency | Predicted vs measured recovery time, and top-1 agreement (section 10) |
 | Recovery safety | Unsafe or harmful actions: must stay 0 |
 
-## 13. Decisions (proposed, awaiting owner confirmation)
+## 13. Decisions (confirmed by the owner on 2026-12-17)
 
 | ID | Question | Proposed answer |
 | --- | --- | --- |
