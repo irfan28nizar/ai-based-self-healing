@@ -141,10 +141,10 @@ One branch and PR per slice, prefix `phase8/`. Each slice ends with a demo step 
 - [x] **8.0 Entry gate: decisions and sign-off** (branches `phase8/8.0-gate`, `phase8/8.0-signoff`)
   - [x] Owner signs or reverts the two `evaluation/PROMOTIONS.md` entries (C8). (Both signed by the owner, 2026-12-17.)
   - [x] Owner confirms D19 to D28 (especially D21) in this file. (Confirmed 2026-12-17; D21 covers container restart only. Every other strategy is an HTTP call to a service's own bounded endpoint through the controller.)
-- [ ] **8.1 New fault types and metrics** (branch `phase8/8.1-faults`)
-  - [ ] Crash (`restart: "no"` in Compose; process exit), latency, CPU burn, and (last, optional) memory growth, each injectable and clearable through the service's admin endpoint and visible in Prometheus (process CPU and memory metrics exposed).
-  - [ ] Twin scenarios and truth for each new fault; existing baselines unchanged except where a new scenario is added.
-  - [ ] Demo: inject each fault, watch it in Grafana.
+- [x] **8.1 New fault types and metrics** (branch `phase8/8.1-faults`)
+  - [x] Crash (`restart: "no"` in Compose; process exit), CPU burn and memory growth, each injectable and clearable through the service's `/admin/failure` endpoint (latency and error already existed as `slow` and `error`), and visible in Prometheus through the process CPU and memory metrics. CPU and memory faults end by themselves after `max_duration_seconds`.
+  - [x] Twin coverage: crash, error, latency and dependency failure are already modelled and have scenarios with truth (`payment_target_down`, `payment_injected_500/503`, `slow_dependency`, `order_only_fault`). **CPU and memory are not modelled in the twin yet**; that moves to slice 8.4 together with the twin's action models, because the twin needs a resource model for them. Existing baselines are unchanged.
+  - [x] Demo: inject each fault, watch it in Grafana (two new panels: CPU use and memory by service).
 - [ ] **8.2 Recovery agent and real restart action** (branch `phase8/8.2-agent`)
   - [ ] `recovery_agent/` host process as in section 7; admin token for approve, kill-switch, hold release and the agent; audit log; rate limit; own kill switch.
   - [ ] `restart_<service>` actions in the controller registry (postcondition: `up` back to 1 and 5xx ratio 0), calling the agent only outside dry-run and after approval.
@@ -178,7 +178,9 @@ One branch and PR per slice, prefix `phase8/`. Each slice ends with a demo step 
 
 ### Slice notes
 
-(Added as slices land, as in Phase 7.)
+**8.1 (2026-12-17).** `services/shared/failure_control.py` gains the modes `crash`, `cpu` and `memory` (all three services share it) plus the settings `cpu_intensity`, `memory_mb` and `max_duration_seconds`. Crash exits the process through an injectable `exit_fn` after a 0.5 s delay so the reply is sent first. CPU runs a duty-cycle burner thread; memory grows a list of touched 10 MB chunks owned by its own thread, so clearing cannot leave memory behind. The existing clear call `{"enabled": false}` still works for all modes, so the controller's `clear_*_failure` actions are unchanged. 18 new tests (`tests/test_failure_modes.py`); 275 tests pass; the twin and evaluation baselines are unchanged.
+
+Live check on Compose: baseline CPU about 0.001 of a core; with a CPU fault at intensity 0.8 on payment-service it rose to 0.77 while `/health` still answered 200 in 10 ms, and returned to 0.003 after clearing. A 120 MB memory fault on user-service raised resident memory from about 50 MB to 176 MB and back to 51 MB after clearing. A crash fault made `up` drop to 0 within one scrape and the container stayed `Exited (1)` for the 30 s watched; `docker compose restart payment-service` brought it back (`up` 1). The rule detector does not look at CPU or memory, so those two faults are not detected until slice 8.3.
 
 ## 12. Evaluation metrics (from the design document, section 13)
 
