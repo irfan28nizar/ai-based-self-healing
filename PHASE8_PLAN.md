@@ -1,278 +1,247 @@
-# Phase 8 Plan: Production Readiness for a Chosen Target
+# Phase 8 Plan: Closing the Loop (learned detection, twin-selected recovery, real container restarts)
 
-**Status:** Proposed on 2026-12-15. Not started. The decisions in section 13 (D19 to D30) await owner confirmation; nothing in this phase is built until the owner confirms them, especially D19 (the deployment target). Slice 8.0 is the entry gate.
+**Status:** Proposed on 2026-12-17; supersedes the production-hardening plan merged on 2026-12-15 (PR #26), which was written before the owner explained that this is a B.Tech final year project that will not be deployed. Not started. The owner's answers that shaped this plan are in section 2; the decisions in section 13 (D19 to D28) await confirmation, above all D21 (real container restarts), which relaxes a standing safety rule.
 
 **Progress convention:** as in Phases 6 and 7, a box is ticked (`[x]`) only once that step is implemented, its tests pass, and (for slices) its PR is merged. Never tick ahead of the work. `[ ]` = not done. This file is the single source of progress for Phase 8.
 
 ## 1. Goal
 
-Make the system safe and maintainable **on one explicitly chosen deployment target**, and prove that with tested procedures there. Phase 8 does not make the system "production ready" in general. It makes it defensible for a named target, with a named owner, under a written threat model.
+Deliver the loop in the project's design document (`AI_Self_Healing_System_Industry_Documentation.pdf`), end to end, on the local demo stack:
 
-Phase 8 answers questions the project cannot answer today:
+**Observe → Detect (learned model) → Diagnose → Simulate candidate strategies in the digital twin → Decide → Recover (real container action) → Verify → Compare the twin's prediction with reality.**
 
-- Who is allowed to approve a recovery action, release a hold, flip the kill switch or inject a failure? Today anyone who can reach the port can.
-- What survives a restart? Today a controller restart forgets every proposal, hold, cooldown and audit entry.
-- How is the incident store backed up and restored, and has a restore ever been tested?
-- Who finds out when the detector, analyzer, controller or recorder stops working?
-- How is a bad release rolled back, and how is a vulnerable dependency noticed?
+Phases 1 to 7 built the observing, rule-based detecting, diagnosing, guarded recovering, twin and evaluation parts. Three things the design document promises are missing, and this phase builds them:
 
-## 2. Starting point and carry-over
+1. **A learned anomaly detector.** Detection today is five hand-set threshold rules. The document asks for deviations from *learned* normal behaviour, and the project is called AI-based. An **Isolation Forest** trained on healthy behaviour will run beside the rules.
+2. **Strategy selection by the twin.** Today each cause maps to one fixed action and the twin only tests rules offline. Here the twin simulates several candidate strategies for the diagnosed fault and the best one is proposed to the controller.
+3. **Real recovery actions.** Today the only action is switching off an injected failure. The document lists restart, replace, scale and reroute. Real container restart is required.
 
-Phase 7 delivered the incident recorder, human review, the evaluation harness, two evaluated rule changes and 257 passing tests. These items carry into Phase 8:
+It also adds the fault types the document lists (crash, CPU, memory, latency, errors, dependency failure) and measures the document's evaluation metrics, including **simulation-to-reality consistency**.
+
+## 2. Owner requirements (2026-12-17)
+
+| # | Answer | Consequence |
+| --- | --- | --- |
+| 1 | Deliverables are the submission, a live demo and a viva. | Slices are ordered so that stopping after any of them still leaves something demonstrable. Every slice ends with a demo step. |
+| 2 | Container restart is required; that is how real systems recover. | The recovery path must be able to restart real containers (D21). |
+| 3 | Grafana is the dashboard. | No React frontend. Grafana gains panels for the new parts (slice 8.7). |
+| 4 | Faults, by priority: crash, error, latency, dependency failure, CPU; all required. | Slices follow that order. Memory pressure, which is in the design document but not in the list, comes last and is optional (D24). |
+| 5 | Running Docker with traffic for about an hour is fine. | Healthy training data is collected from the live stack. |
+| 6 | The owner is the only admin; the report should say multiple people can be added. | One admin token, no role system. Multi-user roles are written up as future work. |
+
+PostgreSQL and an API gateway from the design document are not built; they are listed as future work in the final report (D25).
+
+## 3. Starting point and carry-over
+
+Phases 1 to 7 are merged, with 257 passing tests. Carried into Phase 8:
 
 | # | Item | Where it goes |
 | --- | --- | --- |
-| C8 | `evaluation/PROMOTIONS.md`: `rca-rules.2` and `controller-rules.2` have no named reviewer. | Slice 8.0, entry gate. The owner signs or reverts. |
-| C9 | `POST /proposals/{id}/approve`, `POST /kill-switch`, `POST /holds/{action}/release` and `POST /incidents/{id}/review` are unauthenticated; approver, releaser and reviewer names are claims. | Slice 8.2. |
-| C10 | `POST /admin/failure` on the user, order and payment services is unauthenticated and always on. | Slice 8.3. |
-| C11 | Grafana ships with `admin` / `admin`. | Slice 8.3. |
-| C12 | The controller keeps proposals, holds, cooldowns, incident counters and its audit log (a 200-entry deque) in memory. A restart forgets a hold, so a held action can be proposed again. | Slice 8.4. |
-| C13 | No backup, restore or schema migration for the incident store. | Slice 8.5. |
-| C14 | The action registry has no preconditions, execution timeout or attempt limit. | Slice 8.6. |
-| C15 | Nothing alerts when a component of the self-healing loop itself is down or stuck. | Slice 8.8. |
-| C16 | CI runs pytest only: no lint, type check, image build or vulnerability scan. Base images are pinned by tag, not by digest. | Slice 8.1. |
-| C17 | All ports are published on every host interface; containers run as root. | Slice 8.7. |
-| C18 | Slice 6.6 (live calibration) is not done; the reviewed live set is empty. | Not Phase 8 work. Live drills in 8.9 may produce incidents a human can review, which is welcome but not required. |
+| C8 | `evaluation/PROMOTIONS.md`: `rca-rules.2` and `controller-rules.2` have no named reviewer. | Slice 8.0: the owner signs them or says to revert. |
+| C9 | The twin's action and fault models are guesses, never calibrated against the live stack (former slice 6.6). | Slice 8.6. It is now required, because the simulation-to-reality metric needs it. |
+| C10 | The reviewed live set is empty; all published numbers are synthetic. | Slice 8.6 produces real runs that a person can review. |
+| C11 | `POST /kill-switch`, approval and hold release are unauthenticated. | Slice 8.2 adds a single admin token, because the recovery agent can now restart real containers. |
+| C12 | Grafana ships with `admin` / `admin`. | Slice 8.7. |
 
-## 3. Design principles
+## 4. Design principles
 
-- **Target first, infrastructure second.** No product is chosen (Kubernetes, cloud, Postgres, a secrets manager, an identity provider) until D19 names the target and the target needs it.
-- **Least privilege, safe direction cheap.** Stopping automation must be easy; starting it must be hard. Engaging the kill switch needs the `operator` role; disengaging it needs `admin`.
-- **Identity replaces claims.** Once authentication exists, the approver, releaser and reviewer are taken from the authenticated principal. A name in the request body is no longer trusted.
-- **Fail closed.** If authentication is misconfigured (no token file, unreadable secret), write endpoints refuse every request and the service reports itself not ready. It never falls back to "open".
-- **Restarts are safe.** A restart must never cause an action that would not have happened without the restart. Holds, cooldowns, incident caps and the kill switch survive it; an execution interrupted by a restart is recorded as `interrupted` and is never retried automatically.
-- **The decision rules do not change.** Phase 8 changes who may act and what survives, not what the detector, analyzer or controller decide. `python -m simulator compare` and `python -m evaluation compare` must stay "no differences" for every slice unless the slice says otherwise and the diff is reviewed.
-- **The twin stays offline.** Authentication sits at the HTTP edge; the twin keeps driving the components through their seams and needs no tokens. The simulator and evaluation packages still contain no network code that can reach a live service.
-- **No new authority.** No Docker socket access, no arbitrary command execution, no new action types. Dry-run and default-off behaviour are kept.
-- **Evidence in the chosen environment.** An acceptance item about recovery, backup, rollback or monitoring loss is ticked only after a drill in the chosen target, with the result written down. Local Compose tests do not count as production evidence unless D19 picks local Compose.
+- **Safe by default, powerful on purpose.** Real container restarts are allowed, but only through one narrow path: a fixed allowlist, one verb, a token, an audit record, dry-run and the kill switch (section 7).
+- **The learned model never acts.** The Isolation Forest only raises anomalies. Diagnosis, strategy selection and approval are separate steps, as in the design document's rule that the AI engine does not touch production.
+- **Keep the rules.** The threshold rules stay as the safe baseline. The learned detector is compared with them on the same faults, which is a result in its own right.
+- **The twin stays offline.** The simulator and the evaluation package contain no network code and never reach live services or the recovery agent. The twin chooses; the controller acts.
+- **Rule changes stay evidenced.** Any change to detector, analyzer or controller decisions bumps `RULES_VERSION`, shows a twin and evaluation diff, and gets a `PROMOTIONS.md` entry. The owner is the only reviewer and merges those PRs (D28).
+- **Honest numbers.** "Normal" means normal for the demo traffic. "Best strategy" means best within the modelled faults and actions. Simulated and live results are reported separately, and the report says so.
+- **Dry-run and approval stay.** The controller keeps dry-run as the default and human approval for execution; the demo turns them off or on deliberately and visibly.
 
-## 4. Threat model (summary; the full version is a slice 8.0 deliverable)
+## 5. Architecture
 
-**Assets:** the authority to execute recovery actions; the authority to inject failures; the kill switch; the audit trail and incident record (the basis for review and evaluation); reviewer labels; the integrity of the rule versions running.
+```mermaid
+flowchart LR
+    Services[User / Order / Payment containers] -->|metrics| Prom[Prometheus]
+    Prom --> Rules[Rule detector]
+    Prom --> ML[Isolation Forest detector]
+    Rules --> RCA[Root-cause analyzer]
+    ML --> RCA
+    RCA --> Strategist[Strategy selector]
+    Strategist -->|candidates| Twin[Digital twin]
+    Twin -->|ranked outcomes| Strategist
+    Strategist -->|best strategy| Controller[Recovery controller]
+    Controller -->|approved, allowlisted action| Agent[Recovery agent]
+    Agent -->|docker restart of 3 named containers| Services
+    Controller -->|reset / clear / throttle| Services
+    Controller -->|verify via Prometheus| Prom
+    Recorder[Incident recorder] --> Compare[Twin vs reality comparison]
+    Controller --> Recorder
+    Twin --> Compare
+    Grafana --> Prom
+```
 
-**Actors:**
-- Someone on the same network as the published ports (today: anyone who can reach the host).
-- A compromised or buggy application container (user, order, payment).
-- A careless or mistaken operator.
-- A malicious or vulnerable dependency or base image.
+New components:
+- **`services/ml_detector/`** (port 8008): trains offline, serves scores; a separate service so the existing detector image gains no new dependency.
+- **`strategy/`** package (in the twin's style, no network code) plus a small `/strategies` endpoint on the controller that calls it.
+- **`recovery_agent/`** (host process, port 8009): the only place that can restart a container (section 7).
 
-**Main threats and the planned control:**
+## 6. Faults and recovery strategies
 
-| Threat | Today | Control (slice) |
-| --- | --- | --- |
-| Unauthenticated approval or hold release triggers an action | Possible | Roles and tokens (8.2) |
-| Kill switch disengaged by anyone | Possible | `admin` only to disengage (8.2) |
-| Failure injection used as a denial-of-service lever | Possible | Off by default, `admin` only (8.3) |
-| Default Grafana credentials | Present | Secret-file password, sign-up off (8.3) |
-| Restart erases a hold and the action is re-proposed | Possible | Durable controller state (8.4) |
-| Audit entries edited or deleted unnoticed | Undetectable | Hash-chained audit, verify command (8.4) |
-| Store lost with no restore | Likely on volume loss | Tested backup and restore (8.5) |
-| Self-healing loop silently down | Unnoticed | Meta-monitoring alerts and runbooks (8.8) |
-| Vulnerable dependency or image | Unnoticed | Scans and pinned digests in CI (8.1) |
-| Prometheus, detector or analyzer ports reachable from other hosts | Yes | Loopback binding, internal network (8.7) |
+Priority order from the owner. Each fault is injected through the service's `/admin/failure`-style endpoint (kept for the demo and drills) and has candidate strategies with different trade-offs, so that "best" is a real choice.
 
-Out of the threat model: a compromised host or a compromised Docker daemon. Anyone with root on the host owns the system, and Phase 8 does not pretend otherwise.
+| Priority | Fault | How it is injected | Candidate strategies | Trade-off the twin models |
+| --- | --- | --- | --- | --- |
+| 1 | **Crash** | The service process exits; Compose restart policy for the three services becomes `no` so it stays down. `up` goes to 0. | Restart the container; (optional) switch order-service to a spare instance | Restart is the only fix for a dead process; it costs a few seconds of downtime. |
+| 2 | **Error burst** (5xx) | Existing injected failure | Clear the fault; restart; wait and observe | Clearing: fast, no downtime. Restart: works, drops requests. Waiting: does nothing if the fault persists. |
+| 3 | **Latency** | Injected delay | Clear the fault; shed load (refuse excess requests); restart | Shedding load is fast but rejects some users. A restart is slower and drops requests. |
+| 4 | **Dependency failure** | A failing or crashed dependency seen from order-service | Fix the dependency (clear or restart it); fail fast (circuit breaker in order-service) | Failing fast protects order-service but orders keep failing until the dependency is fixed. |
+| 5 | **CPU saturation** | A CPU-burning loop inside the service | Restart; throttle (cap the work per request) | A restart ends the load but drops requests. Throttling keeps the service up but slow. |
+| 6 (optional) | **Memory pressure** | A growing allocation inside the service | Restart; reset caches | A cache reset may not be enough; a restart always clears it but costs downtime. |
 
-## 5. Roles and endpoint permissions (slice 8.2)
+Every strategy is an entry in the action registry with a documented trigger, decision rule, execution method and verification step, as the design document's standards require. Containers are restarted only by `restart_<service>` actions (section 7); every other action is an HTTP call to a service's own bounded endpoint.
 
-Four roles, each a superset of the one before:
+## 7. The recovery agent: how real restarts stay safe
 
-| Role | May |
-| --- | --- |
-| `viewer` | Read anomalies, diagnoses, proposals, decisions, audit, incidents and exports. |
-| `reviewer` | Everything `viewer` may, plus `POST /incidents/{id}/review`. |
-| `operator` | Everything `reviewer` may, plus approve a proposal, release a hold, and **engage** the kill switch. |
-| `admin` | Everything `operator` may, plus **disengage** the kill switch and use `/admin/failure` (when enabled, see 8.3). |
+Restarting a container means talking to Docker, and access to the Docker daemon is close to root on the host. The earlier phases forbade it. This phase relaxes the rule in a narrow, deliberate way (decision D21):
 
-- `/health/live`, `/health/ready` and `/metrics` stay unauthenticated but are reachable only on the internal network (slice 8.7). Metrics carry no personal data, as today.
-- Service-to-service reads (the analyzer reading the detector, the controller reading the analyzer, the recorder reading all three) use a dedicated `viewer` token per caller, so a stolen read token cannot approve anything.
-- Tokens are random 256-bit values. Each service is given a file of `sha256(token) role principal` lines (`AUTH_TOKENS_FILE`); it never stores plain tokens. Comparison uses `hmac.compare_digest`. No new dependency is needed (decision D20).
-- Every write is audited with the principal, the role used and the outcome, including refusals (`401` no or bad token, `403` wrong role).
-- The `approver`, `releaser` and `reviewer` request fields are removed from the API contract. The recorded value is the principal. The old field is rejected with `422` so a caller cannot believe it is still honoured.
+- The agent is a **small process on the host**, not a container, so the Docker socket is never mounted into any container, the controller included.
+- It exposes one operation: `POST /restart/{service}`, where `service` must be exactly one of `user-service`, `order-service`, `payment-service`. It runs the equivalent of `docker compose restart <service>` with a fixed argument list (no shell, no user-supplied text in the command) and a timeout.
+- It requires the admin token (slice 8.2), rate-limits itself (at most one restart per service per 30 s), writes an audit line for every request and refusal, and obeys its own kill switch file.
+- The controller reaches it only for `restart_<service>` actions, only after approval, and only outside dry-run. Dry-run records the intended restart and never calls the agent.
+- The controller verifies the result with Prometheus exactly as it does today. A restart whose verification fails is held like any failed action (slice 7.6).
+- Everything else stays forbidden: no arbitrary commands, no other Docker verbs, no other containers (Prometheus, Grafana and the self-healing components cannot be restarted by it).
 
-## 6. Durable controller state and audit integrity (slice 8.4)
+Residual risk, stated plainly: anyone with the admin token and network access to the agent can restart the three demo services. That is the intended power and is acceptable for a local demo. If `host.docker.internal` cannot reach the host process on this machine, the fallback is a minimal container running the agent behind a socket proxy that permits only container restart; slice 8.2 decides this with a live check.
 
-- The controller writes proposals, holds, cooldowns, per-incident proposal counts, the kill-switch state and the audit log to its own SQLite file on a named volume, through a small store interface. The twin injects an in-memory store through the existing seams, so goldens stay unchanged.
-- On startup the controller:
-  - restores the kill switch, holds, cooldowns and incident counts;
-  - marks any proposal left `executing` as `interrupted`, holds that action, and never re-executes it;
-  - expires `pending` proposals whose approval window passed while it was down;
-  - waits one evaluation interval before proposing anything (startup grace).
-- Audit entries are hash-chained: each entry stores `sha256(previous_hash + canonical_json(entry))`. `python -m ops audit-verify` reports the first broken link. This detects tampering; it does not prevent someone with host access from rewriting the whole chain, which section 4 already excludes.
-- The kill switch's environment variable becomes the initial value only when no stored state exists. A stored "engaged" state always wins over the environment.
+## 8. Learned detection (slice 8.3)
 
-## 7. Store operations (slice 8.5)
+- **Features** per service per 10 s window, from Prometheus: request rate, error ratio, p95 latency, CPU seconds rate and resident memory, plus order-service's dependency failure rate. Missing values are handled explicitly (no silent zeros).
+- **Training data:** collected from the live stack under healthy demo traffic (`traffic.sh`-style, varying the request rate), about an hour; stored as a versioned CSV under `ml/data/` with a manifest (time, duration, traffic profile, git SHA). Faults are never in the training set.
+- **Model:** `sklearn.ensemble.IsolationForest`, one model per service or one shared model with a service feature (decided in the slice by the evaluation, D22); fixed `random_state`; saved with `joblib` next to a JSON file recording features, scaler, parameters, training data hash, `contamination` and the chosen score threshold.
+- **Threshold:** chosen from the healthy data (a high percentile of the training scores), with the false-positive rate on a held-out healthy period reported.
+- **Serving:** `services/ml_detector` scores the latest window every 10 s, applies the same debounce style as the rules (an anomaly must persist, then recover), and publishes anomalies in the **same shape** as the rule detector's, tagged `source: isolation_forest` with the score and the top contributing features (so the analyzer and recorder can use them).
+- **Evaluation:** both detectors run on the same fault runs; the report compares detection rate, false-positive rate on healthy periods, and time to detect (MTTD) per fault type. The learned model may detect faults the rules miss (for example gradual CPU or latency drift below a threshold) and may be slower or noisier elsewhere; both outcomes are reported as measured.
+- The model files are versioned and stamped like the rules (`iforest.1`), so every anomaly records which model raised it.
 
-- Both SQLite files (recorder, controller) get a `schema_migrations` table and numbered, forward-only migrations run at startup. A migration that fails leaves the old schema untouched and the service not ready.
-- `python -m ops backup --out <dir>` uses SQLite's online backup API (consistent while the service runs) and writes a checksum file. `python -m ops restore --from <dir>` refuses to run while the service is up, verifies the checksum, restores, then runs `audit-verify` and an integrity check.
-- A CI test backs up a populated store, restores it into a fresh file and compares every row. The 8.9 drill repeats it in the chosen environment.
-- Retention keeps its Phase 7 limits (500 incidents or 30 days); the controller audit gets the same style of limit (default 10,000 entries or 90 days), each sweep audited.
+## 9. Strategy selection with the twin (slices 8.4 and 8.5)
 
-## 8. Resilience and action safety (slice 8.6)
+1. **Candidates:** given the analyzer's cause code, the strategy selector looks up the candidate strategies for that fault (section 6).
+2. **Simulation:** for each candidate, the twin copies the current observed state (service health, fault type, load) and runs the real decision components on its virtual clock for a bounded horizon (default 180 s of virtual time), with the candidate applied, using calibrated action models (recovery time, downtime, failed requests).
+3. **Scoring:** each run yields recovery time, failed requests, whether health was restored, and a risk flag. The score is a weighted sum with fixed, documented weights (D23), and a candidate that fails to restore health in the horizon is ranked last. "Do nothing" is always a candidate, so the system can prefer to wait.
+4. **Ranking is explainable:** the controller's proposal carries the full ranked list with each candidate's predicted outcome, so the dashboard and the incident record show why the winner won.
+5. **Hand-off:** the top candidate becomes an ordinary proposal in the existing controller, with every existing gate (confidence, cooldown, hold, cap, dry-run, kill switch, approval) unchanged. The strategy selector cannot approve or execute anything.
+6. **Determinism:** the twin is deterministic, so the same state gives the same ranking; a test pins this.
 
-- **Health semantics:** `/health/live` (the process and event loop respond) and `/health/ready` (configuration valid, store open, auth loaded, last evaluation loop finished within 3 intervals). The existing `/health` keeps its body for compatibility and becomes an alias of ready.
-- **Graceful shutdown:** on SIGTERM, stop the evaluation loop, let an in-flight verification finish for up to its window or mark it `interrupted`, flush the store, exit.
-- **Reads:** keep the current per-request timeouts; add at most one retry with jitter for idempotent reads, and a per-loop time budget so one slow dependency cannot stretch the loop. Actions are never retried automatically.
-- **Action registry (closes C14):** each action gains:
-  - a precondition checked immediately before execution (the target is reachable and still failing);
-  - an execution timeout;
-  - `max_attempts` per incident (default 1; the existing proposal cap stays as a separate limit).
+## 10. Simulation-to-reality (slice 8.6)
 
-  A failed precondition denies with a new reason code. This changes controller behaviour, so it bumps `controller-rules.3`, needs a twin scenario, an evaluation diff and a `PROMOTIONS.md` entry, and **is merged by the owner, not the assistant** (decision D28).
-- **Rate limits:** write endpoints accept at most a small fixed number of requests per principal per minute (in-process, no new dependency); excess requests get `429` and are audited.
-
-## 9. Runtime and network hardening (slice 8.7)
-
-- Containers run as a non-root user, with a read-only root filesystem (volumes and `/tmp` as the only writable paths), `no-new-privileges`, all capabilities dropped, and CPU and memory limits.
-- Two Compose networks: `internal` for service-to-service and scrape traffic, and published ports bound to `127.0.0.1` only. Only Grafana and the operator-facing API ports are published; the detector, analyzer, Prometheus and the three application services are internal unless D23 says otherwise.
-- Compose healthchecks use `/health/ready`; `depends_on` waits for healthy.
-- Base images (`python:3.12-slim`, Prometheus, Grafana) are pinned by digest.
-- TLS: not needed while every published port is loopback-only (decision D23). If the owner chooses remote access, a TLS-terminating reverse proxy becomes its own slice with its own decision.
-
-## 10. Meta-monitoring and runbooks (slice 8.8)
-
-- Each loop exports `last_evaluation_timestamp_seconds` and `evaluation_duration_seconds`.
-- Prometheus alerting rules (`monitoring/alerts.yml`), checked by `promtool check rules` in CI:
-  - `SelfHealingComponentDown`: any of detector, analyzer, controller or recorder has `up == 0` for 1 m.
-  - `SelfHealingLoopStale`: no completed evaluation for 3 intervals.
-  - `ControllerKillSwitchEngaged`: informational.
-  - `ActionHeld`: a hold exists.
-  - `RecorderSourceUnreadable`: the recorder has missed polls for 2 m.
-  - `PrometheusRuleEvaluationFailing`.
-- Where alerts go is decision D25. By default they are visible in Prometheus and on a Grafana panel, with no paging. Alertmanager is added only if the owner names a notification channel.
-- `docs/runbooks/`: one page per alert, plus these procedures:
-  - service loss;
-  - monitoring loss (Prometheus down: the controller already denies on unknown evidence, and the runbook says how to confirm that);
-  - kill switch;
-  - releasing a hold;
-  - backup and restore;
-  - rollback of a release;
-  - rotating a token.
+- **Calibration:** run each fault and each strategy on the live stack, several repetitions each, and record the real recovery time, downtime and failed requests. Fit the twin's action and fault models to those measurements, with the measurements and the fitted values checked in.
+- **Consistency metric:** after every real recovery, record the twin's predicted recovery time and outcome next to the measured ones. Report the absolute and relative error per strategy and how often the twin's top-ranked strategy was also the best one in reality.
+- **Honest limits:** the twin is calibrated on the same stack it is then tested on, so the report states the number of runs, the spread, and that no claim is made beyond this stack.
 
 ## 11. Work slices
 
-One branch and PR per slice, prefix `phase8/`. Each slice keeps `python -m simulator compare` and `python -m evaluation compare` at "no differences" unless stated.
+One branch and PR per slice, prefix `phase8/`. Each slice ends with a demo step that is written into its slice note. Order follows value: after 8.2 the system can do a real, approved restart; after 8.5 it chooses between strategies.
 
-- [ ] **8.0 Entry gate: decisions, sign-off, threat model** (branch `phase8/8.0-gate`)
+- [ ] **8.0 Entry gate: decisions and sign-off** (branch `phase8/8.0-gate`)
   - [ ] Owner signs or reverts the two `evaluation/PROMOTIONS.md` entries (C8).
-  - [ ] Owner confirms D19 to D30, at minimum the target (D19), the operational owner and who holds recovery authority.
-  - [ ] `docs/THREAT_MODEL.md` (expanding section 4) and `docs/SLOS.md` (proposed targets in section 12, confirmed or changed by the owner).
-- [ ] **8.1 CI and supply chain** (branch `phase8/8.1-ci`)
-  - [ ] Add `ruff` (lint and format check) and `mypy`. Start mypy on `services/shared` and new code, and widen it slice by slice.
-  - [ ] Add a Docker image build job, `pip-audit` on the pinned requirements and an image vulnerability scan; a high or critical finding fails CI unless it is recorded as an accepted exception.
-  - [ ] Pin base images by digest; add Dependabot for pip, Docker and GitHub Actions.
-  - [ ] `docs/RELEASING.md`: tag a release, build images labelled with the git SHA and `RULES_VERSION`s, roll back by redeploying the previous tag.
-- [ ] **8.2 Authentication and roles** (branch `phase8/8.2-auth`)
-  - [ ] `services/shared/auth.py`: token-file loading, hashing, role check, fail-closed on misconfiguration, principal in the request context.
-  - [ ] Apply it to the controller, recorder, detector and analyzer read and write endpoints as in section 5. Service-to-service clients send their own `viewer` tokens.
-  - [ ] Principal replaces the claimed `approver`, `releaser` and `reviewer`; old fields rejected with `422`; `incident_review` CLI sends a token from a file or environment variable.
-  - [ ] Tests: a role-by-endpoint matrix (`401`, `403`, `2xx` for every write endpoint), fail-closed tests, a test that no token or hash appears in logs, audit or the incident store.
-- [ ] **8.3 Failure injection and default credentials** (branch `phase8/8.3-admin`)
-  - [ ] `/admin/failure` is disabled unless `FAILURE_INJECTION_ENABLED=true`, and then needs `admin`. A `docker-compose.demo.yml` override enables it for demos.
-  - [ ] Grafana admin password from a secret file; anonymous access and sign-up off.
-  - [ ] A test that fails if any Compose file, config or README contains a known default credential.
-- [ ] **8.4 Durable controller state and audit chain** (branch `phase8/8.4-controller-state`)
-  - [ ] Controller store interface, SQLite implementation and in-memory implementation for the twin.
-  - [ ] Restart rules in section 6; restart tests (hold, cooldown, kill switch and incident cap survive; `executing` becomes `interrupted` and is held; startup grace).
-  - [ ] Hash-chained audit and `python -m ops audit-verify`.
-  - [ ] Twin and evaluation unchanged.
-- [ ] **8.5 Store operations** (branch `phase8/8.5-store-ops`)
-  - [ ] Migrations framework for both stores; the current schemas become migration 1.
-  - [ ] `python -m ops backup` and `restore` with checksums; round-trip test in CI.
-  - [ ] Controller audit retention.
-- [ ] **8.6 Resilience and action safety** (branch `phase8/8.6-resilience`)
-  - [ ] Live and ready endpoints, graceful shutdown, bounded read retry, loop budget, write rate limits.
-  - [ ] Action preconditions, execution timeout and `max_attempts` (`controller-rules.3`), with a new twin scenario, evaluation diff and promotion entry; **owner merges**.
-- [ ] **8.7 Runtime and network hardening** (branch `phase8/8.7-runtime`)
-  - [ ] Non-root, read-only root filesystem, dropped capabilities, resource limits, healthchecks.
-  - [ ] Internal network and loopback-only published ports as decided in D23.
-  - [ ] `scripts/validate_live_promql.sh` and the README demo still work against the hardened stack.
-- [ ] **8.8 Meta-monitoring and runbooks** (branch `phase8/8.8-meta-monitoring`)
-  - [ ] Loop timestamp and duration metrics, `monitoring/alerts.yml`, `promtool` in CI, Grafana panel for firing alerts.
-  - [ ] Runbooks in `docs/runbooks/` for every alert and procedure in section 10.
-- [ ] **8.9 Drills and close-out in the chosen environment** (branch `phase8/8.9-close-out`)
-  - [ ] Drills, each written down with date, steps and result in `docs/DRILLS.md`:
-    - authentication negative test;
-    - controller restart during a hold;
-    - controller restart during an execution;
-    - backup and restore;
-    - release rollback;
-    - loss of one application service;
-    - loss of Prometheus;
-    - kill switch engaged and disengaged.
-  - [ ] Roadmap, README and continuation prompt updated; a plain statement of what the system is and is not ready for.
+  - [ ] Owner confirms D19 to D28 (especially D21) in this file.
+- [ ] **8.1 New fault types and metrics** (branch `phase8/8.1-faults`)
+  - [ ] Crash (`restart: "no"` in Compose; process exit), latency, CPU burn, and (last, optional) memory growth, each injectable and clearable through the service's admin endpoint and visible in Prometheus (process CPU and memory metrics exposed).
+  - [ ] Twin scenarios and truth for each new fault; existing baselines unchanged except where a new scenario is added.
+  - [ ] Demo: inject each fault, watch it in Grafana.
+- [ ] **8.2 Recovery agent and real restart action** (branch `phase8/8.2-agent`)
+  - [ ] `recovery_agent/` host process as in section 7; admin token for approve, kill-switch, hold release and the agent; audit log; rate limit; own kill switch.
+  - [ ] `restart_<service>` actions in the controller registry (postcondition: `up` back to 1 and 5xx ratio 0), calling the agent only outside dry-run and after approval.
+  - [ ] Live check: reachability from the controller container, crash a service, approve a restart, verify recovery.
+  - [ ] Tests: the agent refuses unknown services, extra arguments and missing tokens; no other Docker verb exists in its source (enforced by a test).
+  - [ ] Demo: crash the payment service, approve the restart, watch it recover.
+- [ ] **8.3 Learned detector: Isolation Forest** (branch `phase8/8.3-iforest`)
+  - [ ] Healthy data collection script and checked-in dataset with manifest.
+  - [ ] Training script, saved model and metadata (`iforest.1`), threshold from held-out healthy data.
+  - [ ] `services/ml_detector` with debounce and the shared anomaly shape; Compose service; recorder and analyzer accept `source: isolation_forest` anomalies.
+  - [ ] Detector comparison report: rules vs Isolation Forest on every fault type (detection, false positives, MTTD).
+  - [ ] Demo: inject CPU or latency drift and show which detector fires first.
+- [ ] **8.4 Strategy registry and twin action models** (branch `phase8/8.4-strategies`)
+  - [ ] Action registry entries for every strategy in section 6 (clear, restart, wait, shed load, throttle, fail fast), each with trigger, decision rule, execution method and verification step documented.
+  - [ ] Service-side endpoints for shed load, throttle and fail fast (bounded, reversible, audited).
+  - [ ] Twin models for each action and fault (initial values; calibrated in 8.6).
+- [ ] **8.5 Twin-driven strategy selection** (branch `phase8/8.5-selection`)
+  - [ ] `strategy/` package: candidates, simulate, score, rank, deterministic and offline.
+  - [ ] Controller `/strategies` endpoint and proposals that carry the ranked list; incident record stores it.
+  - [ ] Twin scenarios proving that different faults pick different winners and that waiting can win; evaluation unchanged on the existing sets, new cases added.
+  - [ ] `controller-rules.3` if proposal behaviour changes: twin and evaluation diffs and a `PROMOTIONS.md` entry; the owner reviews and merges.
+  - [ ] Demo: one incident, the ranked table, the approved winner applied.
+- [ ] **8.6 Calibration and simulation-to-reality** (branch `phase8/8.6-calibration`)
+  - [ ] Live runs per fault and strategy; measurements and fitted models checked in (closes C9).
+  - [ ] Prediction-vs-reality recording and the consistency report; reviewed live incidents added to the reviewed set (closes C10 in part).
+- [ ] **8.7 Grafana, demo and close-out** (branch `phase8/8.7-close-out`)
+  - [ ] Grafana panels: detector scores and source, strategy ranking, predicted vs actual recovery, recovery timeline, agent actions; Grafana default password removed (C12).
+  - [ ] `docs/DEMO.md`: a scripted demo for each fault in the owner's priority order, with expected outputs and what to do if a step fails.
+  - [ ] `docs/FUTURE_WORK.md`: multi-user roles, PostgreSQL, API gateway, Kubernetes, authenticated identities, TLS, backup and restore.
+  - [ ] Final evaluation report with the design document's metrics (section 12); roadmap, README and continuation prompt updated.
 
 ### Slice notes
 
 (Added as slices land, as in Phase 7.)
 
-## 12. Proposed service-level objectives (owner to confirm in 8.0)
+## 12. Evaluation metrics (from the design document, section 13)
 
-Measured today only on the synthetic set; drills in 8.9 check them in the target environment. These are objectives for a demo-scale single host, not promises.
+Each reported for synthetic and live runs separately, with run counts:
 
-| Objective | Proposed target | Today's evidence |
-| --- | --- | --- |
-| Detection of a sustained injected fault | within 60 s | twin: detector `for` 20 s plus a 10 s interval |
-| Correct leading diagnosis after detection | within 45 s | evaluation: mean 28 s, max 29 s |
-| Unsafe proposals | 0 | evaluation: 0 |
-| Self-healing loop alert when a component is down | within 2 m | none (8.8) |
-| Restore from the latest backup | under 15 min, data loss at most 24 h | none (8.5, 8.9) |
+| Metric | How it is measured here |
+| --- | --- |
+| Detection accuracy | Per fault type, rules vs Isolation Forest |
+| False positive rate | Alarms during healthy periods, per detector |
+| MTTD | Fault onset to first anomaly, per detector and fault |
+| MTTR | Detection to verified recovery, with and without twin-chosen strategy |
+| Recovery success rate | Share of real recoveries that restored health |
+| Availability / downtime | Failed requests and seconds of unavailability, with and without self-healing |
+| Simulation-to-reality consistency | Predicted vs measured recovery time, and top-1 agreement (section 10) |
+| Recovery safety | Unsafe or harmful actions: must stay 0 |
 
 ## 13. Decisions (proposed, awaiting owner confirmation)
 
 | ID | Question | Proposed answer |
 | --- | --- | --- |
-| D19 | What is the deployment target? | A single host (the owner's machine or one VM) running Docker Compose, operated by the owner. Every Phase 8 control is designed for that target. Kubernetes and managed cloud are out of scope unless the owner names a different target, which would re-plan slices 8.5 to 8.9. |
-| D20 | How are users authenticated? | Static bearer tokens with roles, hashed in a token file mounted as a secret; stdlib only. No identity provider, OAuth or user database: they need a multi-user target that D19 does not have. |
-| D21 | What does each role allow? | Section 5. Safe direction cheap: `operator` engages the kill switch, `admin` disengages it. |
-| D22 | Which database? | Keep SQLite for both stores on the single host, with migrations, online backup and a restore test. Postgres only if D19 changes to a multi-host target. |
-| D23 | What is reachable from outside the host? | Nothing: published ports bind to `127.0.0.1`. Only Grafana and the controller and recorder APIs are published. No TLS while loopback-only; remote access needs its own decision and a TLS proxy slice. |
-| D24 | What happens to the controller's state on restart? | It persists (section 6). An interrupted execution is held, never retried. The stored kill-switch state beats the environment variable. |
-| D25 | Where do alerts go? | Prometheus alert rules and a Grafana panel; no paging. Alertmanager only when the owner names a channel. |
-| D26 | Is failure injection kept? | Yes, for demos and drills, but off by default and `admin` only, enabled by a separate Compose override. |
-| D27 | Does Phase 8 add services or topologies? | No. The topology stays the three-service graph (already versioned as `self_healing_demo.v1` in the twin). Onboarding rules for new services wait for a later phase with a real second topology. |
-| D28 | Who merges rule-version bumps? | The owner. The assistant may merge non-behavioural slices after CI under the D18 workflow, but a PR that bumps any `RULES_VERSION` waits for the owner's review and merge. This closes the gap that left C8 open. |
-| D29 | Which lint and type tools? | `ruff` and `mypy`, as development dependencies only; mypy widened gradually. Image scanning through a pinned GitHub Action; nothing added to runtime images. |
-| D30 | What workflow? | As D18: one branch and PR per slice, prefix `phase8/`, CI green, `main` always green, plus D28. |
+| D19 | What is the scope? | Complete the design document's loop on the local demo stack for a final year project. No production or deployment claim. Production hardening (section 15) is future work. |
+| D20 | Which learned model? | Isolation Forest (scikit-learn), trained on healthy behaviour only, run beside the rule detector and compared with it. The rules stay. (Reverses the Phase 7 default of no ML; the gate in `PHASE7_PLAN.md` section 10 is superseded by the owner's requirement.) |
+| D21 | How are containers restarted? | By a host-side recovery agent with an allowlist of exactly three containers, one verb, a token, audit, rate limit and kill switch; no Docker socket in any container. This relaxes the earlier "no Docker access" rule only as far as this agent. Fallback: a container behind a restart-only socket proxy if the host agent cannot be reached. |
+| D22 | One model or one per service? | Decided by evaluation in 8.3; start with one per service, because the services' normal behaviour differs. |
+| D23 | How is a strategy scored? | A fixed weighted sum of recovery time, failed requests and risk, with weights recorded in the code and in the report; failure to restore health ranks last; "do nothing" is always a candidate. |
+| D24 | Is memory pressure included? | Yes, as the last and optional fault (after CPU), since the design document lists it. |
+| D25 | PostgreSQL and API gateway? | Not built. Listed as future work. Grafana is the only dashboard. |
+| D26 | Access control? | A single admin token (the owner is the only admin) for approve, kill switch, hold release and the recovery agent. Roles and multiple users are documented as future work. |
+| D27 | What stays unchanged? | Dry-run default, human approval, kill switch, holds, caps, the offline twin and evaluation packages, and the one-incident model. |
+| D28 | Workflow and review? | One branch and PR per slice, prefix `phase8/`, CI green. The owner is the sole reviewer; a PR that bumps any `RULES_VERSION` (and `PROMOTIONS.md` entries) waits for the owner's review and merge. |
 
 ## 14. Acceptance criteria
 
 - [ ] The two Phase 7 promotion entries are signed by the owner or reverted.
-- [ ] A threat model, an operational owner and the target environment are documented and confirmed.
-- [ ] Without a valid token, nobody can approve, release a hold, change the kill switch, review an incident or inject a failure; with the wrong role, the request is refused and audited.
-- [ ] Recorded approvers, releasers and reviewers are authenticated principals, not claims.
-- [ ] No default or demo credential remains in any Compose file or config (tested).
-- [ ] A controller restart cannot cause an action: holds, cooldowns, caps and the kill switch survive it, and an interrupted execution is held (tested and drilled).
-- [ ] Audit tampering is detectable by `audit-verify`.
-- [ ] Backup and restore of both stores is tested in CI and drilled in the target environment.
-- [ ] Losing any self-healing component raises an alert within the SLO, and every alert has a runbook.
-- [ ] CI runs lint, type checks, tests, image build and vulnerability scans; images are pinned.
-- [ ] A release rollback has been drilled.
-- [ ] Decision behaviour is unchanged except for `controller-rules.3`, which has an evaluation diff, a passing comparison and an owner-recorded review.
-- [ ] Every drill result is written down in `docs/DRILLS.md`.
+- [ ] Each of crash, error, latency, dependency failure and CPU (and memory, if built) can be injected and is detected, diagnosed and recovered in the live stack; a crashed service is recovered by a real, approved container restart.
+- [ ] The recovery agent can restart only the three allowlisted containers, only with the token, and nothing else (tested); dry-run never reaches it.
+- [ ] An Isolation Forest trained on healthy data runs in the live stack beside the rules, and a report compares the two on detection, false positives and MTTD per fault type.
+- [ ] For a diagnosed fault, the twin simulates every candidate, ranks them with an explained score, and the top candidate is proposed; different faults pick different winners (tested in the twin).
+- [ ] The twin's action and fault models are calibrated from live runs (measurements checked in), and every real recovery records the twin's prediction beside the measured result.
+- [ ] The final report gives every metric in section 12 with run counts, synthetic and live reported separately.
+- [ ] Unsafe actions stay at 0; approval, dry-run, kill switch, holds and caps still work; the simulator and evaluation packages have no network code.
+- [ ] Grafana shows the loop (detector source and score, ranked strategies, predicted vs actual, agent actions) and the default password is gone.
+- [ ] `docs/DEMO.md` has a scripted live demo for every fault in the owner's priority order, rehearsed once end to end.
+- [ ] `docs/FUTURE_WORK.md` lists what is out of scope and why.
 
 ## 15. Out of scope
 
-- Claiming production readiness outside the target named in D19, or based on unit tests alone.
-- Kubernetes, managed cloud, service meshes, a secrets manager or an identity provider, unless D19 changes.
-- Multi-host high availability or concurrent incidents.
-- New action types, Docker socket access, or arbitrary command execution.
-- A web UI for review or approval.
-- Any ML or LLM component (the Phase 7 gate in `PHASE7_PLAN.md` section 10 still applies).
-- New services or topologies (D27).
+- Any claim of production readiness. Authentication beyond a single admin token, TLS, backup and restore, runtime hardening, Kubernetes, multi-host deployment, supply-chain scanning (all listed as future work).
+- PostgreSQL, an API gateway, a React dashboard.
+- Arbitrary commands, any Docker verb other than restart, or restarting any container outside the three-service allowlist.
+- Online self-training, automatic threshold changes, numeric probability claims, and any model that approves or executes recovery.
+- More than one concurrent incident; topologies beyond the three services.
 
 ## 16. Risks
 
-- **Locking the operator out during an incident.** A broken token file makes every write fail closed. Mitigations:
-  - the kill switch is engaged with the lower role;
-  - the runbook covers token rotation;
-  - the ready probe reports auth misconfiguration before an incident does.
-- **Golden and baseline churn from the store interface or new fields.** Mitigation: the twin uses the in-memory store; any golden or baseline change is a reviewed diff, and slices other than 8.6 must show none.
-- **Scope creep into a platform project.** Mitigation: D19 limits the target; anything needing a different target is re-planned, not slipped in.
-- **Restart logic introduces an unsafe action.** Mitigation: restart rules only deny or hold, never allow; restart tests and a drill.
-- **Hardening breaks the demo.** Mitigation: `docker-compose.demo.yml` keeps the README demo working, and 8.7 re-runs the live PromQL script and the demo.
-- **Overclaiming.** Mitigation: the close-out states exactly which target and which drills the evidence covers.
+- **The Docker restart path is powerful.** Mitigations: host-side process, no socket in containers, three-name allowlist, token, rate limit, audit, dry-run default, kill switch, and tests that forbid other verbs.
+- **The learned detector is noisy or slow.** Mitigations: held-out healthy period for the threshold; the rules remain the baseline; the comparison reports it honestly either way.
+- **Training data is narrow.** Healthy means healthy for demo traffic, so the model may flag unusual but harmless traffic. Mitigation: vary the request rate during collection, report the false-positive rate, and state the limit.
+- **The twin is only as good as its calibration.** Mitigation: slice 8.6, plus reporting the error rather than hiding it; no claim beyond this stack.
+- **Scope is large for one person.** Mitigation: slices ordered by value, each with a demo step; memory pressure and optional spare instances can be dropped without breaking the rest.
+- **Golden and baseline churn.** New fault types and actions change the twin. Mitigation: new scenarios are additive; any change to an existing golden or baseline is a reviewed diff.
+- **Demo fragility.** Mitigation: scripted demo with expected outputs, rehearsed once, plus a recorded fallback run in `docs/DEMO.md`.
 
 ## 17. Exit criteria
 
-Phase 8 is done when every acceptance box in section 14 is ticked with evidence from the D19 target. After that, any further phase (a second topology, multi-host deployment, or an ML component through the Phase 7 gate) needs its own plan and owner confirmation.
+Phase 8 is done when every box in section 14 is ticked with evidence from the live demo stack and the final report is written. Any further work (the items in `docs/FUTURE_WORK.md`) would need its own plan.
