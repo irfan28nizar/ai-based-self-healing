@@ -171,11 +171,11 @@ One branch and PR per slice, prefix `phase8/`. Each slice ends with a demo step 
 - [x] **8.6 Calibration and simulation-to-reality** (branch `phase8/8.6-calibration`)
   - [x] Live runs per fault and strategy; measurements and fitted models checked in (closes C9): `calibration/`, `strategy/calibration.json` (`fitted.1`).
   - [x] Prediction-vs-reality recording (`proposal.prediction`, `rc_prediction_*` metrics, incident record) and the consistency report with a held-out repetition (`calibration/report.md`). Reviewed live incidents were not added to the reviewed set (no human-reviewed incidents exist yet); C10 stays open.
-- [ ] **8.7 Grafana, demo and close-out** (branch `phase8/8.7-close-out`)
-  - [ ] Grafana panels: detector scores and source, strategy ranking, predicted vs actual recovery, recovery timeline, agent actions; Grafana default password removed (C12).
-  - [ ] `docs/DEMO.md`: a scripted demo for each fault in the owner's priority order, with expected outputs and what to do if a step fails.
-  - [ ] `docs/FUTURE_WORK.md`: multi-user roles, PostgreSQL, API gateway, Kubernetes, authenticated identities, TLS, backup and restore.
-  - [ ] Final evaluation report with the design document's metrics (section 12); roadmap, README and continuation prompt updated.
+- [x] **8.7 Grafana, demo and close-out** (branch `phase8/8.7-close-out`)
+  - [x] Grafana panels: detector scores and source, strategy ranking, predicted vs actual recovery, recovery timeline, agent actions; Grafana default password removed (C12).
+  - [x] `docs/DEMO.md`: a scripted demo for each fault in the owner's priority order, with expected outputs and what to do if a step fails.
+  - [x] `docs/FUTURE_WORK.md`: multi-user roles, PostgreSQL, API gateway, Kubernetes, authenticated identities, TLS, backup and restore.
+  - [x] Final evaluation report with the design document's metrics (section 12); roadmap, README and continuation prompt updated.
 
 ### Slice notes
 
@@ -243,16 +243,16 @@ Each reported for synthetic and live runs separately, with run counts:
 ## 14. Acceptance criteria
 
 - [x] The two Phase 7 promotion entries are signed by the owner or reverted.
-- [ ] Each of crash, error, latency, dependency failure and CPU (and memory, if built) can be injected and is detected, diagnosed and recovered in the live stack; a crashed service is recovered by a real, approved container restart.
-- [ ] The recovery agent can restart only the three allowlisted containers, only with the token, and nothing else (tested); dry-run never reaches it.
-- [ ] An Isolation Forest trained on healthy data runs in the live stack beside the rules, and a report compares the two on detection, false positives and MTTD per fault type.
-- [ ] For a diagnosed fault, the twin simulates every candidate, ranks them with an explained score, and the top candidate is proposed; different faults pick different winners (tested in the twin).
-- [ ] The twin's action and fault models are calibrated from live runs (measurements checked in), and every real recovery records the twin's prediction beside the measured result.
-- [ ] The final report gives every metric in section 12 with run counts, synthetic and live reported separately.
-- [ ] Unsafe actions stay at 0; approval, dry-run, kill switch, holds and caps still work; the simulator and evaluation packages have no network code.
-- [ ] Grafana shows the loop (detector source and score, ranked strategies, predicted vs actual, agent actions) and the default password is gone.
-- [ ] `docs/DEMO.md` has a scripted live demo for every fault in the owner's priority order, rehearsed once end to end.
-- [ ] `docs/FUTURE_WORK.md` lists what is out of scope and why.
+- [ ] Each of crash, error, latency, dependency failure and CPU (and memory, if built) can be injected and is detected, diagnosed and recovered in the live stack; a crashed service is recovered by a real, approved container restart. **Not fully met:** crash, error, latency, dependency and CPU were recovered live; memory was not detected in the live end-to-end run (the Isolation Forest cannot see it reliably), so this stays unticked.
+- [x] The recovery agent can restart only the three allowlisted containers, only with the token, and nothing else (tested); dry-run never reaches it.
+- [x] An Isolation Forest trained on healthy data runs in the live stack beside the rules, and a report compares the two on detection, false positives and MTTD per fault type.
+- [x] For a diagnosed fault, the twin simulates every candidate, ranks them with an explained score, and the top candidate is proposed; different faults pick different winners (tested in the twin).
+- [x] The twin's action and fault models are calibrated from live runs (measurements checked in), and every real recovery records the twin's prediction beside the measured result.
+- [x] The final report gives every metric in section 12 with run counts, synthetic and live reported separately.
+- [x] Unsafe actions stay at 0; approval, dry-run, kill switch, holds and caps still work; the simulator and evaluation packages have no network code.
+- [x] Grafana shows the loop (detector source and score, ranked strategies, predicted vs actual, agent actions) and the default password is gone.
+- [ ] `docs/DEMO.md` has a scripted live demo for every fault in the owner's priority order, rehearsed once end to end. **Not done:** a full rehearsal against the final stack has not been run by the owner.
+- [x] `docs/FUTURE_WORK.md` lists what is out of scope and why.
 
 ## 15. Out of scope
 
@@ -275,3 +275,5 @@ Each reported for synthetic and live runs separately, with run counts:
 ## 17. Exit criteria
 
 Phase 8 is done when every box in section 14 is ticked with evidence from the live demo stack and the final report is written. Any further work (the items in `docs/FUTURE_WORK.md`) would need its own plan.
+
+**8.3b / 8.7 (2026-12-17).** `iforest.2` adds a resource forest (request rate, CPU, memory) per service after the all-feature forest missed a live CPU fault. Live: CPU scored 0.74 against a 0.64 threshold; memory only briefly touched it. The resource forests are noisier (idle stack, services whose memory has not warmed up). Final end-to-end runs (`calibration/e2e.json`): crash, error, latency, dependency and CPU recovered live by the approved winning strategy; memory was not detected. Final numbers are in `docs/FINAL_REPORT.md`. Owner sign-off on the `PROMOTIONS.md` entries (`rca-rules.3`, `controller-rules.4`, `fitted.1`) is still pending.

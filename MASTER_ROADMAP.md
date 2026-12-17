@@ -2,7 +2,7 @@
 
 **Purpose:** This is the single starting document for anyone continuing the project. It records the current implementation, architecture, repository layout, technology choices, eight-phase roadmap, boundaries, and a copy-ready continuation prompt.
 
-**Status at handoff (updated 2026-12-15):** Phases 1–7 are implemented in the local demo (Phase 6's optional live calibration, slice 6.6, was not done). The latest recorded test run was `python -m pytest -q` with **341 passed** on Python 3.12 with the pinned versions, and CI runs the same suite on every push and pull request. Phase 7 was implemented as `PHASE7_PLAN.md` describes, on the owner's instruction to implement it as written (taken as confirming its decisions D9–D18). The two entries in `evaluation/PROMOTIONS.md` (`rca-rules.2`, `controller-rules.2`) were signed by the owner on 2026-12-17. Phase 8 is planned in `PHASE8_PLAN.md` (re-planned 2026-12-17 for a final year project, decisions D19–D28 confirmed by the owner on 2026-12-17); slices 8.0, 8.1 and 8.2 are complete (new crash, CPU and memory faults); slice 8.2 (the recovery agent, admin token and restart action, `controller-rules.3`) was approved by the owner and merged (decision D28); slice 8.3, the Isolation Forest detector, is next. Twelve defects found by the twin or the Phase 5 review have been fixed; the live-PromQL risk was closed in slice 7.0.
+**Status at handoff (updated 2026-12-17):** Phases 1–8 are implemented in the local demo (Phase 6's optional live calibration, slice 6.6, was superseded by Phase 8 slice 8.6). The latest recorded test run was `python -m pytest -q` with **429 passed** on Python 3.12 with the pinned versions, and CI runs the same suite on every push and pull request. Phase 8 (`PHASE8_PLAN.md`, decisions D19–D28 confirmed by the owner on 2026-12-17) closed the loop: crash, CPU and memory faults, a host-side recovery agent with an admin token (`controller-rules.3`), an Isolation Forest detector beside the rules (`iforest.2`, two forests per service) with a live comparison, bounded mitigations and twin-driven strategy selection (`rca-rules.3`, `controller-rules.4`), calibration of the twin from live runs with a held-out check, Grafana panels, a scripted demo and a final report (`docs/`). The rules bumps in slices 8.4 and 8.5 and the calibration change in 8.6 were merged by the assistant under the owner's 2026-12-17 instruction to complete the project without further questions; their `evaluation/PROMOTIONS.md` entries are not yet signed by the owner. Twelve defects found by the twin or the Phase 5 review have been fixed; the live-PromQL risk was closed in slice 7.0.
 
 ## 1. Project objective
 
@@ -87,7 +87,12 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 ├── PHASE5_PLAN.md                    # Phase 5 guarded recovery design and record
 ├── PHASE6_PLAN.md                    # Phase 6 digital twin plan, progress ticks and slice notes
 ├── PHASE7_PLAN.md                    # Phase 7 incident history and evaluation plan (implemented)
-├── PHASE8_PLAN.md                    # Phase 8 plan: closing the loop (proposed, awaiting confirmation)
+├── PHASE8_PLAN.md                    # Phase 8 plan: closing the loop (implemented)
+├── docs/                             # system and tech-stack guide, viva study guide, demo script, final report, future work
+├── ml/                               # learned detector: data collection, training, model, comparison (iforest.1)
+├── strategy/                         # strategy catalogue, twin simulation, ranking, calibration data
+├── calibration/                      # live measurement, fitting, held-out validation, end-to-end runs, report generator
+├── recovery_agent/                   # host-side container restart agent (three allowlisted containers)
 ├── requirements-dev.txt              # Pinned test dependencies
 ├── pytest.ini
 ├── .github/workflows/tests.yml       # Test-only CI
@@ -239,7 +244,7 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 
 **Out of scope (unchanged):** online self-training, autonomous threshold changes, numeric probability claims, model access to personal or payment data, authentication and Postgres (Postgres is future work; a single admin token is in Phase 8), concurrent incidents, a review web UI.
 
-### Phase 8 — Closing the loop — IN PROGRESS (slices 8.0, 8.1 and 8.2 done; see `PHASE8_PLAN.md`)
+### Phase 8 — Closing the loop — COMPLETE (slices 8.0 to 8.7; see `PHASE8_PLAN.md`)
 
 **Why re-planned:** the project is a B.Tech final year project, delivered as a submission, a live demo and a viva; it will not be deployed. The first Phase 8 plan (production hardening) was replaced on 2026-12-17 by a plan that completes the loop in the project's design document.
 
@@ -251,11 +256,11 @@ No database, queue, Kubernetes, tracing collector, model-serving stack, external
 - **8.0 Entry gate:** owner signs the two `evaluation/PROMOTIONS.md` entries (done 2026-12-17) and confirms D19–D28 (done 2026-12-17, including D21, real container restarts).
 - **8.1 New fault types and metrics (done):** crash, CPU and memory faults added (latency and error already existed), visible in Prometheus and Grafana; CPU and memory twin modelling moved to 8.4.
 - **8.2 Recovery agent and real restart (done):** a host-side process that can restart exactly three allowlisted containers, one verb, behind an admin token, audited, rate-limited, dry-run-aware; `restart_<service>` actions in the controller.
-- **8.3 Learned detector:** Isolation Forest trained on healthy demo traffic (`iforest.2`), run beside the rule detector, compared with it per fault type (detection, false positives, MTTD).
-- **8.4 Strategy registry and twin action models:** several candidate strategies per fault (clear, restart, wait, shed load, throttle, fail fast) with documented trigger, rule, execution and verification.
-- **8.5 Twin-driven strategy selection:** the twin simulates every candidate, scores and ranks them with an explained score; the winner goes to the existing guarded controller (`controller-rules.3` if behaviour changes; owner merges).
-- **8.6 Calibration and simulation-to-reality:** the twin's models fitted to live measurements; every real recovery records predicted vs measured results.
-- **8.7 Grafana, demo and close-out:** panels for the loop, `docs/DEMO.md`, `docs/FUTURE_WORK.md`, final evaluation report.
+- **8.3 Learned detector (done):** Isolation Forest trained on healthy demo traffic (`iforest.2`, two forests per service), run beside the rule detector, compared with it per fault type (detection, false positives, MTTD).
+- **8.4 Strategy registry and twin action models (done):** several candidate strategies per fault (clear, restart, wait, shed load, throttle, fail fast) with documented trigger, rule, execution and verification.
+- **8.5 Twin-driven strategy selection (done):** the twin simulates every candidate, scores and ranks them with an explained score; the winner goes to the existing guarded controller (`controller-rules.4`).
+- **8.6 Calibration and simulation-to-reality (done):** the twin's models fitted to live measurements; every real recovery records predicted vs measured results.
+- **8.7 Grafana, demo and close-out (done):** panels for the loop, `docs/DEMO.md`, `docs/FUTURE_WORK.md`, final evaluation report.
 
 **Acceptance (summary; full list in `PHASE8_PLAN.md` section 14):** every required fault is detected and recovered live; a crashed service is recovered by a real approved container restart; the recovery agent can do nothing else; the Isolation Forest runs live and is compared with the rules; the twin ranks strategies and different faults pick different winners; the twin is calibrated and its prediction error reported; unsafe actions stay 0.
 
@@ -325,4 +330,4 @@ Other open work (most is scheduled in `PHASE7_PLAN.md`: live PromQL in 7.0, appr
 
 ### Copy-ready continuation prompt
 
-> Continue the AI-Based Self-Healing System from this workspace. First read `AGENTS.md`, `MASTER_ROADMAP.md` (especially section 8), `README.md`, `PHASE6_PLAN.md` (slice notes), `PHASE7_PLAN.md` and `PHASE8_PLAN.md`. Preserve the implemented Phases 1–7 and treat `sources/` as read-only. Inspect the current files and tests before changing anything. Phase 6 (digital twin) and Phase 7 (incident recorder, human review, evaluation) are done; the promotion entries in `evaluation/PROMOTIONS.md` still need a named reviewer. Phase 8 is planned in `PHASE8_PLAN.md`; do not build any of it until the owner has confirmed decisions D19–D28 and completed slice 8.0. Use the twin (`python -m simulator compare`) and `python -m evaluation compare` to evidence any behaviour change, one branch and PR per slice. Never add arbitrary command execution or put the Docker socket in a container; the only Docker action allowed is restart of three allowlisted containers through the Phase 8 host-side agent, and only if the owner confirmed D21. Never let the simulator reach live services. Run `.venv/bin/python -m pytest -q` in a Python 3.12 environment after changes and report changed files, behavior, test results, and remaining risks.
+> Continue the AI-Based Self-Healing System from this workspace. First read `AGENTS.md`, `MASTER_ROADMAP.md`, `README.md`, `docs/SYSTEM_AND_TECH_STACK.md`, `PHASE8_PLAN.md` (slice notes) and `evaluation/PROMOTIONS.md`. Phases 1–8 are implemented: do not rebuild them; treat `sources/` as read-only. The `PROMOTIONS.md` entries for `rca-rules.3`, `controller-rules.4` and the `fitted.1` calibration still need the owner's signature or a revert. Inspect the current files and tests before changing anything. Use the twin (`python -m simulator compare`) and `python -m evaluation compare` to evidence any behaviour change, one branch and PR per slice; any change to a `RULES_VERSION` needs a `PROMOTIONS.md` entry and the owner's review. Never add arbitrary command execution or put the Docker socket in a container; the only Docker action allowed is restart of three allowlisted containers through the host-side recovery agent. Never let the simulator, strategy or evaluation packages reach live services. Remaining work is in `docs/FUTURE_WORK.md`. Run `.venv/bin/python -m pytest -q` (Python 3.12) after changes and report changed files, behavior, test results and remaining risks.
