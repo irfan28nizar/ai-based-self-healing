@@ -37,3 +37,8 @@ scrape_configs:
     metrics_path: /metrics
     static_configs:
       - targets: [incident-recorder:8000]
+
+  - job_name: ml-detector
+    metrics_path: /metrics
+    static_configs:
+      - targets: [ml-detector:8000]
