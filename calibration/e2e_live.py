@@ -40,11 +40,35 @@ def proposals(client: httpx.Client) -> list[dict]:
         return []
 
 
+OPEN = ("dry_run", "pending", "approved", "executing")
+
+
+def wait_quiet(client: httpx.Client, limit: int = 300) -> bool:
+    """The rule detector silent and no open proposal for payment for 30 s, so nothing left over can be mistaken for the fault."""
+    quiet_since, end = None, time.time() + limit
+    while time.time() < end:
+        # Only payment matters here: the learned detector's resource forest keeps flagging services whose memory
+        # has not warmed up to the training baseline, and those proposals (never approved) must not block the run.
+        busy = active_services(client, RULES) or any(p["status"] in OPEN and p.get("target_service") == "payment-service" for p in proposals(client))
+        if busy:
+            quiet_since = None
+        else:
+            quiet_since = quiet_since or time.time()
+            if time.time() - quiet_since >= 30:
+                return True
+        time.sleep(3)
+    return False
+
+
 def run_one(client: httpx.Client, fault: str, token: str) -> dict:
-    known = {p["proposal_id"] for p in proposals(client)}
+    # Traffic first: an idle stack looks unusual to the learned detector, so "quiet" must be judged under load.
     traffic = Traffic()
     traffic.start()
-    time.sleep(10)
+    if not wait_quiet(client):
+        traffic.finish()
+        raise SystemExit("the stack did not settle before the fault; stopping instead of mixing runs")
+    known = {p["proposal_id"] for p in proposals(client)}
+    time.sleep(5)
     injected_second = int(traffic.origin_second) + 1
     t0 = time.time()
     post(client, f"{PAYMENT}/admin/failure", INJECT[fault])
@@ -56,7 +80,10 @@ def run_one(client: httpx.Client, fault: str, token: str) -> dict:
             if seen[key] is None and active_services(client, base):
                 seen[key] = now
         if proposal is None:
-            fresh = [p for p in proposals(client) if p["proposal_id"] not in known and p["status"] == "pending"]
+            # Only a proposal made after the injection and aimed at the faulty service is approved;
+            # anything else is left to expire and counted in `other_proposals`.
+            fresh = [p for p in proposals(client) if p["proposal_id"] not in known and p["status"] == "pending"
+                     and p.get("target_service") == "payment-service"]
             if fresh:
                 proposal, seen["proposal"] = fresh[0], now
                 reply = client.post(f"{CONTROLLER}/proposals/{proposal['proposal_id']}/approve",
@@ -83,6 +110,7 @@ def run_one(client: httpx.Client, fault: str, token: str) -> dict:
         "status": proposal["status"] if proposal else "no_proposal",
         "winner": (proposal or {}).get("strategy", {}).get("winner"),
         "prediction": (proposal or {}).get("prediction"),
+        "other_proposals": [p["action_id"] for p in proposals(client) if p["proposal_id"] not in known and (proposal is None or p["proposal_id"] != proposal["proposal_id"])],
         "mttr_seconds": round(seen["done"] - min(detected), 1) if detected and seen["done"] else None,
         "failed_requests": round(sum(series) * live_runs.RATE, 1), "bad_seconds": sum(1 for v in series if v >= 0.02),
     }
@@ -107,6 +135,7 @@ def main() -> None:
                 result = run_one(client, fault, token) | {"rep": rep}
                 runs.append(result)
                 print(result, flush=True)
+                json.dump({"started": time.time(), "runs": runs}, open(args.out, "w"), indent=1)
                 time.sleep(SETTLE)
     json.dump({"started": time.time(), "runs": runs}, open(args.out, "w"), indent=1)
 

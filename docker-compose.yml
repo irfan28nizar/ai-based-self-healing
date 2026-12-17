@@ -160,7 +160,8 @@ services:
     image: grafana/grafana:11.2.0
     environment:
       GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: admin
+      # No default password (Phase 8, C12): export GRAFANA_ADMIN_PASSWORD before starting the stack.
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:?export GRAFANA_ADMIN_PASSWORD (any password you choose) before docker compose up}"
       GF_USERS_ALLOW_SIGN_UP: "false"
     ports:
       - "3000:3000"
