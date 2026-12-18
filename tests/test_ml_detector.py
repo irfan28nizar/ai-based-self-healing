@@ -331,3 +331,17 @@ def test_a_service_is_scored_by_both_forests_and_reports_the_one_furthest_over_i
     both = {u: float(anomaly_scores(detector.models[u], pick(detector.metadata["services"][u]["features_used"], to_vector(as_values(FAULTS["crash"]))))[0]) - detector.metadata["services"][u]["threshold"]
             for u in units("payment-service")}
     assert result["score"] - result["threshold"] == pytest.approx(max(both.values()), abs=1e-3)
+
+
+def test_memory_far_above_healthy_is_caught_by_the_envelope_check_not_the_forest(trained):
+    detector, _ = make_detector(trained)
+    leak = detector.score("payment-service", as_values(FAULTS["memory"]))
+    assert leak["breached"] is True
+    assert leak["top_features"][0]["feature"] == "memory_mb"
+
+
+def test_idle_or_freshly_started_service_is_not_an_envelope_breach(trained):
+    detector, _ = make_detector(trained)
+    low = [3.0, 0.0, 0.0, 0.03, 10.0, 0.0]
+    assert detector.envelope_breach("payment-service", to_vector(as_values(low))) is None
+    assert detector.envelope_breach("payment-service", to_vector(HEALTHY)) is None

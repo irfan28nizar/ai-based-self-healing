@@ -1,5 +1,5 @@
 {
- "note": "Runs 1-2: iforest.1 (rep 2 incomplete). Rep 3: iforest.2 re-run for dependency, cpu, memory; learned_seconds 0.0 means the learned detector was already active when the fault was injected (resource-forest noise), so it is not a detection time.",
+ "note": "Runs 1-2: iforest.1 (rep 2 incomplete). Rep 3: iforest.2 re-run for dependency, cpu, memory; learned_seconds 0.0 means the learned detector was already active when the fault was injected (resource-forest noise), so it is not a detection time. Rep 4: memory re-run after the memory envelope check was added to the learned detector; the recovery (restart_payment_service) succeeded.",
  "runs": [
   {
    "fault_class": "crash",
@@ -318,6 +318,36 @@
    "bad_seconds": 1,
    "rep": 3,
    "detector_model": "iforest.2"
+  },
+  {
+   "fault_class": "memory",
+   "detected": true,
+   "first_detection_seconds": 0.0,
+   "rules_seconds": null,
+   "learned_seconds": 0.0,
+   "proposal_seconds": 40.2,
+   "approved_seconds": 40.2,
+   "verified_seconds": 46.2,
+   "action_id": "restart_payment_service",
+   "status": "succeeded",
+   "winner": "restart",
+   "prediction": {
+    "strategy": "restart",
+    "predicted_restores_health": true,
+    "predicted_recovery_seconds": 1.0,
+    "measured_seconds": 5.7,
+    "restored": true,
+    "error_seconds": 4.7,
+    "calibration": "fitted.1"
+   },
+   "other_proposals": [
+    "throttle_order_service"
+   ],
+   "mttr_seconds": 46.2,
+   "failed_requests": 4.0,
+   "bad_seconds": 1,
+   "rep": 4,
+   "detector_model": "iforest.2+envelope"
   }
  ]
 }

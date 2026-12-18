@@ -243,7 +243,7 @@ Each reported for synthetic and live runs separately, with run counts:
 ## 14. Acceptance criteria
 
 - [x] The two Phase 7 promotion entries are signed by the owner or reverted.
-- [ ] Each of crash, error, latency, dependency failure and CPU (and memory, if built) can be injected and is detected, diagnosed and recovered in the live stack; a crashed service is recovered by a real, approved container restart. **Not fully met:** crash, error, latency, dependency and CPU were recovered live; memory was not detected in the live end-to-end run (the Isolation Forest cannot see it reliably), so this stays unticked.
+- [x] Each of crash, error, latency, dependency failure and CPU (and memory, if built) can be injected and is detected, diagnosed and recovered in the live stack; a crashed service is recovered by a real, approved container restart.
 - [x] The recovery agent can restart only the three allowlisted containers, only with the token, and nothing else (tested); dry-run never reaches it.
 - [x] An Isolation Forest trained on healthy data runs in the live stack beside the rules, and a report compares the two on detection, false positives and MTTD per fault type.
 - [x] For a diagnosed fault, the twin simulates every candidate, ranks them with an explained score, and the top candidate is proposed; different faults pick different winners (tested in the twin).
@@ -277,3 +277,5 @@ Each reported for synthetic and live runs separately, with run counts:
 Phase 8 is done when every box in section 14 is ticked with evidence from the live demo stack and the final report is written. Any further work (the items in `docs/FUTURE_WORK.md`) would need its own plan.
 
 **8.3b / 8.7 (2026-12-17).** `iforest.2` adds a resource forest (request rate, CPU, memory) per service after the all-feature forest missed a live CPU fault. Live: CPU scored 0.74 against a 0.64 threshold; memory only briefly touched it. The resource forests are noisier (idle stack, services whose memory has not warmed up). Final end-to-end runs (`calibration/e2e.json`): crash, error, latency, dependency and CPU recovered live by the approved winning strategy; memory was not detected. Final numbers are in `docs/FINAL_REPORT.md`. Owner sign-off on the `PROMOTIONS.md` entries (`rca-rules.3`, `controller-rules.4`, `fitted.1`) is still pending.
+
+**8.3c (2026-12-18).** Memory faults were invisible to both forests (an Isolation Forest scores beyond-range values no higher than the range edge). The learned detector now also applies an envelope check: memory above 1.5x the highest healthy value (from the model metadata) is anomalous, group `envelope`, upper side only so idle or fresh services are not flagged. Live: payment memory 299 MB detected, `restart_payment_service` proposed, approved and verified (`calibration/e2e.json`, rep 4). Every required fault class is now recovered live.
