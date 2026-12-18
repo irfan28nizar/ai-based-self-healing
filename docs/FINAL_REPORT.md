@@ -37,23 +37,22 @@ Source: `calibration/e2e.json`. For each fault the script injected it under stea
 
 | Fault | Rep | Detected (s) | Proposal (s) | Winner | Action | Status | MTTR (s) | Failed requests | Predicted / measured recovery (s) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| crash | 1 | 30.2 | 40.3 | restart | restart_payment_service | succeeded | 16.1 | 164.0 | 1.0 / 5.3 |
-| error | 1 | 38.2 | 52.3 | clear | clear_payment_failure | succeeded | 44.3 | 208.0 | 0.0 / 30.1 |
-| latency | 1 | 38.3 | 52.4 | clear | clear_payment_failure | succeeded | 20.1 | 208.0 | 0.0 / 5.0 |
-| dependency | 1 | 28.2 | 52.4 | clear | clear_payment_failure | succeeded | 54.3 | 208.0 | 0.0 / 30.1 |
-| cpu | 1 | not detected | - | - | - | no_proposal | - | 8.0 | - |
-| memory | 1 | not detected | - | - | - | no_proposal | - | 8.0 | - |
-| crash | 2 | 28.3 | 42.3 | restart | restart_payment_service | succeeded | 20.1 | 168.0 | 1.0 / 5.3 |
-| error | 2 | 26.2 | 50.4 | clear | clear_payment_failure | succeeded | 54.3 | 204.0 | 0.0 / 30.1 |
-| latency | 2 | 34.3 | 52.4 | clear | clear_payment_failure | succeeded | 24.1 | 208.0 | 0.0 / 5.0 |
-| dependency | 3 | 0.0 | 22.2 | restart | restart_payment_service | succeeded | 28.3 | 92.0 | 1.0 / 5.7 |
-| cpu | 3 | 0.0 | 24.2 | throttle | throttle_payment_service | succeeded | 44.5 | 4.0 | 0.0 / 20.1 |
-| memory | 3 | 0.0 | - | - | - | no_proposal | - | 4.0 | - |
-| memory | 4 | 0.0 | 40.2 | restart | restart_payment_service | succeeded | 46.2 | 4.0 | 1.0 / 5.7 |
+| crash | 1 | 0.0 | 40.2 | restart | restart_payment_service | succeeded | 46.2 | 160.0 | 1.0 / 5.3 |
+| error | 1 | 0.0 | 40.2 | clear | clear_payment_failure | succeeded | 70.2 | 164.0 | 0.0 / 30.1 |
+| latency | 1 | 38.3 | 58.3 | clear | clear_payment_failure | succeeded | 26.1 | 236.0 | 0.0 / 5.0 |
+| dependency | 1 | 0.0 | 40.2 | clear | clear_payment_failure | succeeded | 70.3 | 160.0 | 0.0 / 30.1 |
+| cpu | 1 | 26.2 | 44.3 | throttle | throttle_payment_service | succeeded | 44.2 | 4.0 | 0.0 / 25.1 |
+| memory | 1 | 28.1 | 40.2 | restart | restart_payment_service | succeeded | 18.1 | 4.0 | 1.0 / 5.6 |
+| crash | 2 | 30.2 | 56.2 | restart | restart_payment_service | succeeded | 32.1 | 228.0 | 1.0 / 5.3 |
+| error | 2 | 26.2 | 40.3 | clear | clear_payment_failure | succeeded | 40.3 | 160.0 | 0.0 / 25.1 |
+| latency | 2 | 34.2 | 48.3 | clear | clear_payment_failure | succeeded | 20.1 | 196.0 | 0.0 / 5.0 |
+| dependency | 2 | 0.0 | 40.2 | clear | clear_payment_failure | succeeded | 66.3 | 160.0 | 0.0 / 25.1 |
+| cpu | 2 | 32.2 | 48.4 | throttle | throttle_payment_service | succeeded | 36.3 | 4.0 | 0.0 / 20.0 |
+| memory | 2 | 24.2 | 38.3 | restart | restart_payment_service | succeeded | 20.1 | 4.0 | 1.0 / 5.7 |
 
-- Detected: 11 of 13 runs. Proposal made: 10. Recovery verified: 10 of 10 executed proposals (recovery success rate 10/10).
-- Mean MTTR over verified recoveries: 35.2 s. Mean failed requests per run: 114.5.
-- Without recovery (calibration runs, `wait`): for the 8 runs where users were affected the fault was still hurting users when observation ended (faults persist until acted on); with the loop, bad seconds per run averaged 28.6.
+- Detected: 12 of 12 runs. Proposal made: 12. Recovery verified: 12 of 12 executed proposals (recovery success rate 12/12).
+- Mean MTTR over verified recoveries: 40.9 s. Mean failed requests per run: 123.3.
+- Without recovery (calibration runs, `wait`): for the 8 runs where users were affected the fault was still hurting users when observation ended (faults persist until acted on); with the loop, bad seconds per run averaged 30.8.
 
 ## 3. Simulation-to-reality (live calibration and held-out check)
 
