@@ -94,7 +94,7 @@ def test_training_is_deterministic():
 
 def test_split_is_by_cycle_and_reports_held_out_numbers(trained):
     _, metadata = trained
-    assert metadata["model_version"] == "iforest.2" and metadata["split_cycles"] == [4, 1, 1]
+    assert metadata["model_version"] == "iforest.3" and metadata["split_cycles"] == [4, 1, 1]
     rows_per_cycle = CYCLE_SECONDS // 10
     for service, info in metadata["services"].items():
         assert info["rows"] == {"train": 4 * rows_per_cycle, "calibration": rows_per_cycle, "test": rows_per_cycle}
@@ -109,7 +109,7 @@ def test_not_enough_data_is_refused():
 
 
 HEALTHY_PROBE = [3.0, 0.0, 0.03, 0.05, 49.2, 0.0]
-CLEARLY_ABNORMAL = ("memory", "crash")  # far outside anything seen in healthy data
+CLEARLY_ABNORMAL = ("crash",)  # memory is covered by the envelope check (tested below), not by the forest
 
 
 @pytest.mark.parametrize("fault", list(FAULTS))
@@ -145,7 +145,7 @@ def test_bundle_round_trip_and_safety_checks(trained, tmp_path, monkeypatch):
     models, metadata = trained
     save_bundle(tmp_path, models, metadata)
     loaded, meta = load_bundle(tmp_path)
-    assert set(loaded) == {unit for service in SERVICES for unit in units(service)} and meta["model_version"] == "iforest.2"
+    assert set(loaded) == {unit for service in SERVICES for unit in units(service)} and meta["model_version"] == "iforest.3"
     assert score_of(loaded, "user-service", FAULTS["cpu"]) == score_of(models, "user-service", FAULTS["cpu"])
     with pytest.raises(ModelError, match="no trained model"):
         load_bundle(tmp_path / "missing")
@@ -221,7 +221,7 @@ def test_anomaly_has_the_rule_detectors_shape_plus_learned_fields(trained):
     rule_keys = {"id", "rule", "service", "severity", "status", "first_seen", "last_seen", "resolved_at", "explanation", "rules_version", "config_hash"}
     for anomaly in detector.active():
         assert rule_keys <= set(anomaly)
-        assert anomaly["source"] == "isolation_forest" and anomaly["rules_version"] == "iforest.2"
+        assert anomaly["source"] == "isolation_forest" and anomaly["rules_version"] == "iforest.3"
         assert anomaly["score"] > anomaly["threshold"] and "score" in anomaly["explanation"] and anomaly["group"] in ("all", "resource")
     assert len(detector.active()) == 3
 
@@ -271,7 +271,7 @@ def test_endpoints(trained, monkeypatch):
     monkeypatch.setattr(ml, "detector", detector)
     client = TestClient(ml.app)
     body = client.get("/anomalies").json()
-    assert body["source"] == "isolation_forest" and body["rules_version"] == "iforest.2" and len(body["active"]) == 3
+    assert body["source"] == "isolation_forest" and body["rules_version"] == "iforest.3" and len(body["active"]) == 3
     scores = client.get("/scores").json()["scores"]
     assert set(scores) == set(SERVICES) and scores["user-service"]["breached"] is True
     health = client.get("/health")

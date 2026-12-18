@@ -19,7 +19,7 @@ from sklearn.ensemble import IsolationForest
 
 from ml.features import FEATURE_NAMES
 
-MODEL_VERSION = "iforest.2"
+MODEL_VERSION = "iforest.3"
 N_ESTIMATORS = 200
 SEED = 7
 
