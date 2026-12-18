@@ -1,6 +1,6 @@
 """Train the per-service Isolation Forests on healthy data.
 
-    python -m ml.train --data ml/data/healthy.csv --traffic-start <epoch> --out ml/models/iforest.2
+    python -m ml.train --data ml/data/healthy.csv --traffic-start <epoch> --out ml/models/iforest.3
 
 Healthy data is split by 10-minute traffic cycle, never at random, so no test window sits
 between training windows: cycles 0-3 train the forest, cycle 4 sets the alert threshold,
@@ -27,6 +27,7 @@ from ml.healthy_traffic import CYCLE_SECONDS
 from ml.model import MODEL_VERSION, N_ESTIMATORS, SEED, anomaly_scores, feature_stats, fit, save_bundle
 
 DEFAULT_SPLIT = (4, 1, 1)  # train, calibration, test cycles
+THRESHOLD_MARGIN = 1.05  # the threshold is never below 1.05 x the highest healthy calibration score
 THRESHOLD_QUANTILES = (0.80, 0.85, 0.90, 0.95, 0.97, 0.99, 1.0)
 # A feature that never varies in healthy data (error ratio is always 0) gives a forest nothing to
 # split on, so a later 60% error ratio would look normal. Such a feature gets a tiny seeded jitter
@@ -71,11 +72,12 @@ def choose_threshold(calibration: np.ndarray, quantiles: tuple[float, ...] = THR
     Tries a grid of quantiles from low to high and returns (threshold, quantile) for the first one
     with zero alerts. Uses healthy data only; no fault is ever used to choose it.
     """
+    floor = float(calibration.max()) * THRESHOLD_MARGIN
     for q in quantiles:
-        threshold = float(np.quantile(calibration, q))
+        threshold = max(float(np.quantile(calibration, q)), floor)
         if alerts(calibration, threshold) == 0:
             return threshold, q
-    return float(calibration.max()) + 1e-6, 1.0
+    return floor, 1.0
 
 
 def train(
@@ -128,11 +130,11 @@ def train(
         "features": list(FEATURE_NAMES),
         "window": WINDOW,
         "algorithm": {"name": "IsolationForest", "n_estimators": N_ESTIMATORS, "contamination": "auto", "random_state": seed},
-        "threshold_rule": "lowest grid quantile with zero debounced alerts on the healthy calibration cycle",
+        "threshold_rule": "lowest grid quantile with zero debounced alerts on healthy calibration cycles, never below 1.05 x the highest calibration score",
         "threshold_grid": list(THRESHOLD_QUANTILES),
         "split_cycles": list(split),
         "cycle_seconds": CYCLE_SECONDS,
-        "threshold_rule": "lowest grid quantile with zero debounced alerts on the healthy calibration cycle",
+        "threshold_rule": "lowest grid quantile with zero debounced alerts on healthy calibration cycles, never below 1.05 x the highest calibration score",
         "threshold_grid": list(THRESHOLD_QUANTILES),
         "persistence_windows": PERSISTENCE,
         "services": services,
@@ -145,9 +147,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--data", default="ml/data/healthy.csv")
     parser.add_argument("--traffic-start", type=float, required=True, help="epoch seconds when healthy_traffic started")
     parser.add_argument("--out", default=f"ml/models/{MODEL_VERSION}")
+    parser.add_argument("--split", default="4,1,1", help="train,calibration,test 10-minute cycles (e.g. 12,3,3 for three hours)")
     args = parser.parse_args(argv)
     data = Path(args.data)
-    models, metadata = train(read_rows(data), args.traffic_start)
+    models, metadata = train(read_rows(data), args.traffic_start, split=tuple(int(x) for x in args.split.split(",")))
     metadata["data"] = {"path": args.data, "sha256": hashlib.sha256(data.read_bytes()).hexdigest(), "traffic_start": args.traffic_start}
     save_bundle(Path(args.out), models, metadata)
     for service, info in metadata["services"].items():

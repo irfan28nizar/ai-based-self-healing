@@ -37,7 +37,9 @@ Written for: the project owner, to prepare for the viva. Read [SYSTEM_AND_TECH_S
 
 ### 2.3 Isolation Forest (the machine-learning part)
 
-**Version note:** the shipped model is `iforest.2` with two forests per service (all features, and a resource forest on request rate, CPU and memory). `iforest.1` missed CPU because the score saturated; `iforest.2` detects it live (0.74 vs threshold 0.64). Memory is caught by a simple envelope check (memory above 1.5x the highest healthy value), because an Isolation Forest cannot score beyond-range values higher than the range edge; this is a threshold rule, not machine learning, and you should say so. The resource forests give more false alarms. Be ready to say this honestly.
+**Training note:** `iforest.3` was trained on 3 hours of healthy traffic with a threshold margin of 1.05x the highest calibration score; live it detected memory 3/3, mild latency 3/3, CPU 2/3, crash and severe latency 3/3, but error 1/3 and dependency 0/3, so the two detectors complement each other (rules catch error and dependency). No false positives in a 10-minute healthy soak.
+
+**Version note:** the shipped model is `iforest.3` with two forests per service (all features, and a resource forest on request rate, CPU and memory). `iforest.1` missed CPU because the score saturated; `iforest.3` detects it live (0.74 vs threshold 0.64). Memory is caught by a simple envelope check (memory above 1.5x the highest healthy value), because an Isolation Forest cannot score beyond-range values higher than the range edge; this is a threshold rule, not machine learning, and you should say so. The resource forests give more false alarms. Be ready to say this honestly.
 
 - **Idea.** Pick a random feature and a random split value, repeat to build a tree. Unusual points sit in sparse regions and get isolated after few splits. The anomaly score is derived from the average path length over many trees (200 here). Short path means high score.
 - **Unsupervised, trained on healthy data only.** It learns what normal looks like; it never sees a fault. That is why no labelled failures are needed.
