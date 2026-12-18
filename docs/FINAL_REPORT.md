@@ -1,6 +1,6 @@
 # Final Report: AI-Based Self-Healing System
 
-Written for: the examiners. Every number below is generated from a checked-in measurement file by `python -m calibration.final_report`; the file is named beside each table. Synthetic (digital twin) results and live results are reported separately and never pooled. Automated tests passing at the time of writing: 429.
+Written for: the examiners. Every number below is generated from a checked-in measurement file by `python -m calibration.final_report`; the file is named beside each table. Synthetic (digital twin) results and live results are reported separately and never pooled. Automated tests passing at the time of writing: 431.
 
 ## 1. Detection: rule detector versus Isolation Forest (live)
 
@@ -18,7 +18,7 @@ Source: `ml/reports/live_comparison.json`. Each fault was injected on payment-se
 
 **False positives.** Healthy soak of 300 s under the same traffic, polled every 5 s (about 60 polls): rule detector active in 0 polls, Isolation Forest active in 0 polls.
 
-Note: the comparison table above was measured with `iforest.1` (one forest per service). `iforest.2` adds a second, resource forest (request rate, CPU, memory) per service. It was probed live afterwards: a CPU fault on payment scored 0.74 against a 0.64 threshold (detected), a memory fault only touched the threshold briefly (not reliably detected), and the resource forests also flag services whose memory has not warmed up to the training baseline and any idle stack, so they are noisier than the all-feature forests.
+Note: the comparison table above was measured with `iforest.1` (one forest per service). `iforest.2` adds a second, resource forest (request rate, CPU, memory) per service. It was probed live afterwards: a CPU fault on payment scored 0.74 against a 0.64 threshold (detected), a memory fault was missed by the forests (an Isolation Forest scores values beyond the healthy range no higher than its edge), so a plain envelope check was added: memory above 1.5x the highest healthy value is anomalous (payment memory 299 MB against about 50 MB was detected and recovered by an approved restart), and the resource forests also flag services whose memory has not warmed up to the training baseline and any idle stack, so they are noisier than the all-feature forests.
 
 Held-out healthy cycle (offline, `ml/models/iforest.2/metadata.json`), per service:
 
@@ -49,10 +49,11 @@ Source: `calibration/e2e.json`. For each fault the script injected it under stea
 | dependency | 3 | 0.0 | 22.2 | restart | restart_payment_service | succeeded | 28.3 | 92.0 | 1.0 / 5.7 |
 | cpu | 3 | 0.0 | 24.2 | throttle | throttle_payment_service | succeeded | 44.5 | 4.0 | 0.0 / 20.1 |
 | memory | 3 | 0.0 | - | - | - | no_proposal | - | 4.0 | - |
+| memory | 4 | 0.0 | 40.2 | restart | restart_payment_service | succeeded | 46.2 | 4.0 | 1.0 / 5.7 |
 
-- Detected: 10 of 12 runs. Proposal made: 9. Recovery verified: 9 of 9 executed proposals (recovery success rate 9/9).
-- Mean MTTR over verified recoveries: 34.0 s. Mean failed requests per run: 123.7.
-- Without recovery (calibration runs, `wait`): for the 8 runs where users were affected the fault was still hurting users when observation ended (faults persist until acted on); with the loop, bad seconds per run averaged 30.9.
+- Detected: 11 of 13 runs. Proposal made: 10. Recovery verified: 10 of 10 executed proposals (recovery success rate 10/10).
+- Mean MTTR over verified recoveries: 35.2 s. Mean failed requests per run: 114.5.
+- Without recovery (calibration runs, `wait`): for the 8 runs where users were affected the fault was still hurting users when observation ended (faults persist until acted on); with the loop, bad seconds per run averaged 28.6.
 
 ## 3. Simulation-to-reality (live calibration and held-out check)
 

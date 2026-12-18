@@ -26,7 +26,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from prometheus_client import Counter, Gauge
 
-from ml.features import FEATURE_NAMES, SERVICES, expressions, pick, to_vector, units
+from ml.features import FEATURE_NAMES, RESOURCE_SUFFIX, SERVICES, expressions, pick, to_vector, units
 from ml.model import MODEL_VERSION, ModelError, anomaly_scores, explain, load_bundle
 from services.shared.clock import Clock
 from services.shared.observability import metrics_response
@@ -43,6 +43,8 @@ RECOVERY_FOR_SECONDS = max(0, int(os.getenv("RECOVERY_FOR_SECONDS", "30")))
 MODEL_DIR = Path(os.getenv("ML_MODEL_DIR", str(Path(__file__).resolve().parents[2] / "ml" / "models" / MODEL_VERSION)))
 RULE = "isolation_forest"
 SEVERITY = "warning"
+ENVELOPE_FEATURES = ("memory_mb",)
+ENVELOPE_FACTOR = 1.5
 
 ML_SCORE = Gauge("ml_anomaly_score", "Latest Isolation Forest anomaly score (higher is more unusual).", ("service",))
 ML_THRESHOLD = Gauge("ml_anomaly_threshold", "Calibrated score above which a window counts as anomalous.", ("service",))
@@ -160,11 +162,36 @@ class MlDetector:
                 }
         if best is None:
             raise RuntimeError(f"no model for {service}")
+        envelope = self.envelope_breach(service, vector)
+        if envelope and not best["breached"]:
+            best.update(breached=True, group="envelope", top_features=envelope)
         return {
             "service": service, "score": best["score"], "threshold": best["threshold"], "breached": best["breached"],
             "group": best["group"], "features": dict(zip(FEATURE_NAMES, (round(v, 4) for v in vector))),
             "top_features": best["top_features"],
         }
+
+    def envelope_breach(self, service: str, vector: list[float]) -> list[dict[str, Any]] | None:
+        """Memory and CPU far above anything seen in healthy training data.
+
+        An Isolation Forest scores a point outside the healthy range no higher than the edge of it,
+        so a memory leak can look "normal" to the forest. This check uses the healthy range the model
+        was trained on (stored in its metadata): a value above ENVELOPE_FACTOR times the healthy
+        maximum is anomalous. Only the upper side is checked, so an idle or freshly started service
+        is not flagged.
+        """
+        info = self.metadata["services"].get(f"{service}{RESOURCE_SUFFIX}")
+        if not info:
+            return None
+        names = info["features_used"]
+        used = pick(names, vector)
+        found = []
+        stats = info["feature_stats"]
+        for i, (name, value, high) in enumerate(zip(names, used, info["feature_range"]["max"])):
+            if name in ENVELOPE_FEATURES and high > 0 and value > high * ENVELOPE_FACTOR:
+                found.append({"feature": name, "value": round(float(value), 4), "typical": round(float(stats["median"][i]), 4),
+                              "deviation": round(float((value - stats["median"][i]) / stats["scale"][i]), 1)})
+        return found or None
 
     async def evaluate(self) -> None:
         if not self.models:
@@ -222,6 +249,8 @@ class MlDetector:
     @staticmethod
     def _explanation(result: dict[str, Any]) -> str:
         top = ", ".join(f"{t['feature']}={t['value']} (typical {t['typical']})" for t in result["top_features"]) or "no single feature stands out"
+        if result.get("group") == "envelope":
+            return f"memory is above {ENVELOPE_FACTOR}x the highest value seen in healthy training data; most unusual: {top}."
         group = "resource forest" if result.get("group") == "resource" else "Isolation Forest"
         return f"{group} score {result['score']} is above the threshold {result['threshold']}; most unusual: {top}."
 

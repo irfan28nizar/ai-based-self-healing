@@ -58,7 +58,7 @@ def main() -> None:
     else:
         out.append("Not measured.")
     out += ["", "Note: the comparison table above was measured with `iforest.1` (one forest per service). `iforest.2` adds a second, resource forest (request rate, CPU, memory) per service. "
-            "It was probed live afterwards: a CPU fault on payment scored 0.74 against a 0.64 threshold (detected), a memory fault only touched the threshold briefly (not reliably detected), "
+            "It was probed live afterwards: a CPU fault on payment scored 0.74 against a 0.64 threshold (detected), a memory fault was missed by the forests (an Isolation Forest scores values beyond the healthy range no higher than its edge), so a plain envelope check was added: memory above 1.5x the highest healthy value is anomalous (payment memory 299 MB against about 50 MB was detected and recovered by an approved restart), "
             "and the resource forests also flag services whose memory has not warmed up to the training baseline and any idle stack, so they are noisier than the all-feature forests."]
     if meta:
         out += ["", "Held-out healthy cycle (offline, `ml/models/iforest.2/metadata.json`), per service:", "", "| Service | Threshold | Windows over threshold | Debounced false alerts |", "| --- | --- | --- | --- |"]
