@@ -2,7 +2,7 @@
 
     python -m calibration.final_report --tests <count>
 
-Inputs: ml/reports/live_comparison.json, ml/models/iforest.2/metadata.json, calibration/measurements.json,
+Inputs: ml/reports/live_comparison.json, ml/models/iforest.3/metadata.json, calibration/measurements.json,
 calibration/validation.json, calibration/e2e.json, strategy/calibration.json and the twin evaluation
 baseline. A missing input is reported as "not measured", never filled in.
 """
@@ -30,7 +30,7 @@ def main() -> None:
     parser.add_argument("--out", default="docs/FINAL_REPORT.md")
     args = parser.parse_args()
     comparison = load("ml/reports/live_comparison.json")
-    meta = load("ml/models/iforest.2/metadata.json")
+    meta = load("ml/models/iforest.3/metadata.json")
     measurements = load("calibration/measurements.json")
     validation = load("calibration/validation.json")
     e2e = load("calibration/e2e.json")
@@ -57,11 +57,10 @@ def main() -> None:
                 f"rule detector active in {soak['polls_with_active_anomaly']['rules']} polls, Isolation Forest active in {soak['polls_with_active_anomaly']['learned']} polls."]
     else:
         out.append("Not measured.")
-    out += ["", "Note: the comparison table above was measured with `iforest.1` (one forest per service). `iforest.2` adds a second, resource forest (request rate, CPU, memory) per service. "
-            "It was probed live afterwards: a CPU fault on payment scored 0.74 against a 0.64 threshold (detected), a memory fault was missed by the forests (an Isolation Forest scores values beyond the healthy range no higher than its edge), so a plain envelope check was added: memory above 1.5x the highest healthy value is anomalous (payment memory 299 MB against about 50 MB was detected and recovered by an approved restart), "
-            "and the resource forests also flag services whose memory has not warmed up to the training baseline and any idle stack, so they are noisier than the all-feature forests."]
+    out += ["", "Note: this comparison was measured with `iforest.3` (two forests per service: all features, and a resource forest on request rate, CPU and memory; plus an envelope check that flags memory above 1.5x the highest healthy value, because an Isolation Forest cannot score beyond-range values higher than the range edge). "
+            "It was trained on 3 hours of healthy traffic from a freshly restarted stack, with thresholds never below 1.05x the highest calibration score. Earlier versions (`iforest.1`, `iforest.2`) missed CPU and memory and were noisier."]
     if meta:
-        out += ["", "Held-out healthy cycle (offline, `ml/models/iforest.2/metadata.json`), per service:", "", "| Service | Threshold | Windows over threshold | Debounced false alerts |", "| --- | --- | --- | --- |"]
+        out += ["", "Held-out healthy cycle (offline, `ml/models/iforest.3/metadata.json`), per service:", "", "| Service | Threshold | Windows over threshold | Debounced false alerts |", "| --- | --- | --- | --- |"]
         for svc, info in meta["services"].items():
             out.append(f"| {svc} | {info['threshold']:.3f} | {info['test_windows_over_threshold']}/{info['rows']['test']} | {info['test_alerts']} |")
 

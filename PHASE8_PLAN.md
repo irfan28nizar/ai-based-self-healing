@@ -117,7 +117,7 @@ Residual risk, stated plainly: anyone with the admin token and network access to
 - **Threshold:** chosen from the healthy data (a high percentile of the training scores), with the false-positive rate on a held-out healthy period reported.
 - **Serving:** `services/ml_detector` scores the latest window every 10 s, applies the same debounce style as the rules (an anomaly must persist, then recover), and publishes anomalies in the **same shape** as the rule detector's, tagged `source: isolation_forest` with the score and the top contributing features (so the analyzer and recorder can use them).
 - **Evaluation:** both detectors run on the same fault runs; the report compares detection rate, false-positive rate on healthy periods, and time to detect (MTTD) per fault type. The learned model may detect faults the rules miss (for example gradual CPU or latency drift below a threshold) and may be slower or noisier elsewhere; both outcomes are reported as measured.
-- The model files are versioned and stamped like the rules (`iforest.2`), so every anomaly records which model raised it.
+- The model files are versioned and stamped like the rules (`iforest.3`), so every anomaly records which model raised it.
 
 ## 9. Strategy selection with the twin (slices 8.4 and 8.5)
 
@@ -153,7 +153,7 @@ One branch and PR per slice, prefix `phase8/`. Each slice ends with a demo step 
   - [x] Demo: crash the payment service, approve the restart, watch it recover.
 - [x] **8.3 Learned detector: Isolation Forest** (branch `phase8/8.3-iforest`)
   - [x] Healthy data collection script and checked-in dataset with manifest (`ml/collect.py`, `ml/healthy_traffic.py`, `ml/data/healthy.csv`, `ml/data/MANIFEST.json`).
-  - [x] Training script, saved model and metadata (`iforest.2`), threshold from healthy calibration data, held-out healthy cycle reported (`ml/train.py`, `ml/models/iforest.1/`).
+  - [x] Training script, saved model and metadata (`iforest.3`), threshold from healthy calibration data, held-out healthy cycle reported (`ml/train.py`, `ml/models/iforest.1/`).
   - [x] `services/ml_detector` with debounce and the shared anomaly shape; Compose service on port 8008 and a Prometheus scrape job. The analyzer reads its anomalies for CPU and memory causes (slice 8.4, `rca-rules.3`); the recorder still reads only the rule detector's anomalies (the learned detector's evidence reaches the incident record through the diagnosis).
   - [x] Detector comparison report: rules vs Isolation Forest on every fault type (detection, false positives, MTTD), live (`ml/reports/live_comparison.md`).
   - [x] Demo: inject CPU or mild latency drift and show which detector fires first (only the learned detector fires; `docs/DEMO.md` sections 2.3 and 2.5).
@@ -276,6 +276,8 @@ Each reported for synthetic and live runs separately, with run counts:
 
 Phase 8 is done when every box in section 14 is ticked with evidence from the live demo stack and the final report is written. Any further work (the items in `docs/FUTURE_WORK.md`) would need its own plan.
 
-**8.3b / 8.7 (2026-12-17).** `iforest.2` adds a resource forest (request rate, CPU, memory) per service after the all-feature forest missed a live CPU fault. Live: CPU scored 0.74 against a 0.64 threshold; memory only briefly touched it. The resource forests are noisier (idle stack, services whose memory has not warmed up). Final end-to-end runs (`calibration/e2e.json`): crash, error, latency, dependency and CPU recovered live by the approved winning strategy; memory was not detected. Final numbers are in `docs/FINAL_REPORT.md`. Owner sign-off on the `PROMOTIONS.md` entries (`rca-rules.3`, `controller-rules.4`, `fitted.1`) is still pending.
+**8.3b / 8.7 (2026-12-17).** `iforest.3` adds a resource forest (request rate, CPU, memory) per service after the all-feature forest missed a live CPU fault. Live: CPU scored 0.74 against a 0.64 threshold; memory only briefly touched it. The resource forests are noisier (idle stack, services whose memory has not warmed up). Final end-to-end runs (`calibration/e2e.json`): crash, error, latency, dependency and CPU recovered live by the approved winning strategy; memory was not detected. Final numbers are in `docs/FINAL_REPORT.md`. Owner sign-off on the `PROMOTIONS.md` entries (`rca-rules.3`, `controller-rules.4`, `fitted.1`) is still pending.
 
 **8.3c (2026-12-18).** Memory faults were invisible to both forests (an Isolation Forest scores beyond-range values no higher than the range edge). The learned detector now also applies an envelope check: memory above 1.5x the highest healthy value (from the model metadata) is anomalous, group `envelope`, upper side only so idle or fresh services are not flagged. Live: payment memory 299 MB detected, `restart_payment_service` proposed, approved and verified (`calibration/e2e.json`, rep 4). Every required fault class is now recovered live.
+
+**8.3d (2026-12-18).** Retrained as `iforest.3` on 3 hours of healthy traffic from a freshly restarted stack (12/3/3 cycle split), with the threshold floored at 1.05x the highest calibration score. Held-out false alerts 0 for five of six forests, 1 for payment's resource forest. Live comparison (3 reps, 10-minute soak): crash 3/3, severe latency 3/3, mild latency 3/3, memory 3/3, CPU 2/3, error 1/3, dependency 0/3 for the learned detector; the rules caught crash, error, dependency and severe latency 3/3 and missed mild latency, CPU and memory; 0 false positives in the soak for both. `ml/reports/live_comparison.*` refreshed.

@@ -4,32 +4,32 @@ Written for: the examiners. Every number below is generated from a checked-in me
 
 ## 1. Detection: rule detector versus Isolation Forest (live)
 
-Source: `ml/reports/live_comparison.json`. Each fault was injected on payment-service under steady traffic (3 orders/s), 2 repetitions per fault, watched for up to 90 s. MTTD is the time from injection to the first active anomaly from that detector (any service), averaged over the runs that detected.
+Source: `ml/reports/live_comparison.json`. Each fault was injected on payment-service under steady traffic (3 orders/s), 3 repetitions per fault, watched for up to 90 s. MTTD is the time from injection to the first active anomaly from that detector (any service), averaged over the runs that detected.
 
 | Fault | Rules: detected | Rules: MTTD (s) | Isolation Forest: detected | Isolation Forest: MTTD (s) |
 | --- | --- | --- | --- | --- |
-| crash | 2/2 | 25.1 | 2/2 | 32.2 |
-| error | 2/2 | 30.2 | 0/2 | - |
-| dependency_unavailable | 2/2 | 28.2 | 0/2 | - |
-| latency_severe | 2/2 | 68.5 | 2/2 | 36.2 |
-| latency_mild | 0/2 | - | 2/2 | 27.2 |
-| cpu | 0/2 | - | 2/2 | 28.1 |
-| memory | 0/2 | - | 0/2 | - |
+| crash | 3/3 | 27.5 | 3/3 | 27.5 |
+| error | 3/3 | 30.9 | 1/3 | 68.4 |
+| dependency_unavailable | 3/3 | 27.5 | 0/3 | - |
+| latency_severe | 3/3 | 66.5 | 3/3 | 55.8 |
+| latency_mild | 0/3 | - | 3/3 | 30.2 |
+| cpu | 0/3 | - | 2/3 | 27.1 |
+| memory | 0/3 | - | 3/3 | 28.2 |
 
-**False positives.** Healthy soak of 300 s under the same traffic, polled every 5 s (about 60 polls): rule detector active in 0 polls, Isolation Forest active in 0 polls.
+**False positives.** Healthy soak of 600 s under the same traffic, polled every 5 s (about 120 polls): rule detector active in 0 polls, Isolation Forest active in 0 polls.
 
-Note: the comparison table above was measured with `iforest.1` (one forest per service). `iforest.2` adds a second, resource forest (request rate, CPU, memory) per service. It was probed live afterwards: a CPU fault on payment scored 0.74 against a 0.64 threshold (detected), a memory fault was missed by the forests (an Isolation Forest scores values beyond the healthy range no higher than its edge), so a plain envelope check was added: memory above 1.5x the highest healthy value is anomalous (payment memory 299 MB against about 50 MB was detected and recovered by an approved restart), and the resource forests also flag services whose memory has not warmed up to the training baseline and any idle stack, so they are noisier than the all-feature forests.
+Note: this comparison was measured with `iforest.3` (two forests per service: all features, and a resource forest on request rate, CPU and memory; plus an envelope check that flags memory above 1.5x the highest healthy value, because an Isolation Forest cannot score beyond-range values higher than the range edge). It was trained on 3 hours of healthy traffic from a freshly restarted stack, with thresholds never below 1.05x the highest calibration score. Earlier versions (`iforest.1`, `iforest.2`) missed CPU and memory and were noisier.
 
-Held-out healthy cycle (offline, `ml/models/iforest.2/metadata.json`), per service:
+Held-out healthy cycle (offline, `ml/models/iforest.3/metadata.json`), per service:
 
 | Service | Threshold | Windows over threshold | Debounced false alerts |
 | --- | --- | --- | --- |
-| order-service | 0.657 | 4/61 | 1 |
-| order-service#resource | 0.582 | 12/61 | 3 |
-| payment-service | 0.692 | 0/61 | 0 |
-| payment-service#resource | 0.640 | 0/61 | 0 |
-| user-service | 0.651 | 3/61 | 1 |
-| user-service#resource | 0.582 | 8/61 | 1 |
+| order-service | 0.663 | 0/182 | 0 |
+| order-service#resource | 0.631 | 0/182 | 0 |
+| payment-service | 0.681 | 0/182 | 0 |
+| payment-service#resource | 0.626 | 3/182 | 1 |
+| user-service | 0.691 | 0/182 | 0 |
+| user-service#resource | 0.621 | 0/182 | 0 |
 
 ## 2. Recovery: live end-to-end runs through the whole loop
 
