@@ -46,3 +46,7 @@ evaluation/out/
 # Phase 8 recovery agent (local runtime files)
 recovery_agent_audit.log
 .recovery_agent_kill
+
+# demo helper state
+.demo/
+.admin_token

@@ -31,6 +31,21 @@ python3.12 -m venv .venv
 .venv/bin/python -m pytest -q
 ```
 
+## Run the demo with one command
+
+`scripts/demo.sh` starts everything (containers, the host-side recovery agent and steady traffic) and wraps the demo steps. It creates `.admin_token` on first use (git-ignored) and uses Grafana password `test1` unless `GRAFANA_ADMIN_PASSWORD` is set. Run it from `/Users/...` with that capitalisation, or let the script correct it.
+
+```bash
+scripts/demo.sh start            # containers + recovery agent + traffic, then a health check
+scripts/demo.sh fault error      # crash | error | latency | cpu | memory
+scripts/demo.sh proposals        # see what the system proposed
+scripts/demo.sh approve          # you approve the newest pending proposal (human in the loop)
+scripts/demo.sh status           # health of every service
+scripts/demo.sh stop             # stop traffic, agent and containers (volumes kept)
+```
+
+A proposal expires after two minutes, so approve soon after it appears. The step-by-step version with expected output is in [docs/DEMO.md](docs/DEMO.md).
+
 ## Start the stack
 
 ```bash
