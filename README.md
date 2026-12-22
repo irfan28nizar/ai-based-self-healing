@@ -98,7 +98,7 @@ Phase 8 added three faults that act on the process rather than on individual req
 | `cpu` | A background thread burns CPU. | `cpu_intensity` 0.1 to 1.0 (default 0.8) | Clear it, or after `max_duration_seconds` |
 | `memory` | Resident memory grows in 10 MB steps up to a target, then holds. | `memory_mb` 1 to 400 (default 200) | Clear it, or after `max_duration_seconds` |
 
-`max_duration_seconds` (default 300, at most 900) makes a forgotten CPU or memory fault end by itself. Example: `-d '{"enabled":true,"mode":"cpu","cpu_intensity":0.8,"max_duration_seconds":120}'`. The rule-based detector does not watch CPU or memory; the learned detector planned in `PHASE8_PLAN.md` slice 8.3 will.
+`max_duration_seconds` (default 300, at most 900) makes a forgotten CPU or memory fault end by itself. Example: `-d '{"enabled":true,"mode":"cpu","cpu_intensity":0.8,"max_duration_seconds":120}'`. The rule-based detector does not watch CPU or memory; the learned detector (`ml-detector`, see below) does.
 
 To see a Phase 4 diagnosis, generate several order requests while Payment is failing, then inspect `http://localhost:8005/diagnoses`. The analyzer reports the active anomaly, leading dependency hypotheses, measured failure/latency evidence, the query window, and missing signals. `GET /health` returns `503` if the analyzer cannot read the detector or Prometheus. Grafana's **Root-cause hypotheses** and **Numeric evidence signals** panels show the bounded metric view; the API provides the full explanation.
 

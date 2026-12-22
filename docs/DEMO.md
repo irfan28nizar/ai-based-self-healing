@@ -97,7 +97,7 @@ curl -s -X POST localhost:8003/admin/failure -H 'content-type: application/json'
 curl -s -X POST localhost:8003/admin/failure -H 'content-type: application/json' -d '{"enabled":true,"mode":"memory","memory_mb":250,"max_duration_seconds":180}'
 ```
 
-- The memory panel climbs by about 10 MB per 0.5 s. The learned detector may or may not fire (report the measured detection rate honestly: see the comparison report). If a proposal appears the winner is `restart`.
+- The memory panel climbs by about 10 MB per 0.5 s. The learned detector should open an anomaly after about 30 s (3 of 3 live runs; memory is caught by the envelope check described in the final report, not by the forest alone). A proposal should then appear and the winner is `restart` on the payment service; approve it with the admin token and the memory panel drops back after the restart. If nothing appears within 90 s, say so and show the comparison report rather than hiding it.
 - Clear: `{"enabled":false}`.
 
 ## 3. Show the safety features
