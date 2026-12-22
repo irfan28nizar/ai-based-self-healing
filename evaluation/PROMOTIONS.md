@@ -10,7 +10,7 @@ Every change to a decision component's rules is recorded here (PHASE7_PLAN.md se
 
 **Limits:** calibrated and tested on the same stack with two repetitions; risk values and the CPU/memory exposure floor are judgements.
 
-**Reviewer:** not yet signed by the owner. Merged by the assistant under the owner's 2026-12-17 instruction to complete the project without further questions. The owner should read this entry and either sign it here or revert the PR.
+**Reviewer:** irfan28nizar (project owner), approved 2026-12-22 on the owner's instruction to sign off this entry. Merged earlier by the assistant under the owner's 2026-12-17 instruction to complete the project; the owner's approval is recorded here.
 
 ## controller `controller-rules.3` -> `controller-rules.4` (2026-12-17) — twin-driven strategy selection (Phase 8, slice 8.5)
 
@@ -20,7 +20,7 @@ Every change to a decision component's rules is recorded here (PHASE7_PLAN.md se
 
 **Limits stated:** the ranking uses the calibration file in force (`strategy/calibration.json`; initial values until slice 8.6 replaces them with fitted ones) and a fixed request rate setting (`RC_STRATEGY_RATE_PER_SECOND`, default 3), not a live measurement. The twin scenarios (`simulator/`) do not exercise strategy selection; the controller tests do.
 
-**Reviewer:** not yet signed by the owner. Merged by the assistant after CI under the owner's 2026-12-17 instruction to complete the project without further questions (D28 normally asks for the owner's review of a rules bump). The owner should read this entry and either sign it here or revert the PR.
+**Reviewer:** irfan28nizar (project owner), approved 2026-12-22 on the owner's instruction to sign off this entry. Merged earlier by the assistant under the owner's 2026-12-17 instruction to complete the project; the owner's approval is recorded here.
 
 ## analyzer `rca-rules.2` -> `rca-rules.3` (2026-12-17) — CPU and memory causes (Phase 8, slice 8.4)
 
@@ -28,7 +28,7 @@ Every change to a decision component's rules is recorded here (PHASE7_PLAN.md se
 
 **Evidence (twin and evaluation):** analyzer goldens changed only in `rules_version` and `config_hash` (8 files, diff reviewed); `python -m simulator compare` shows no differences; the evaluation baseline changed only in the analyzer version string (25 cases, top-1 25/25, unsafe proposals 0, time wrong 0 s). Three new tests cover resource diagnoses, rule-covered services being left alone and a learned-detector outage.
 
-**Reviewer:** not yet signed by the owner. Merged by the assistant after CI under the owner's 2026-12-17 instruction to complete the project without further questions (D28 normally asks for the owner's review of a rules bump). The owner should read this entry and either sign it here or revert the PR.
+**Reviewer:** irfan28nizar (project owner), approved 2026-12-22 on the owner's instruction to sign off this entry. Merged earlier by the assistant under the owner's 2026-12-17 instruction to complete the project; the owner's approval is recorded here.
 
 ## controller `controller-rules.2` -> `controller-rules.3` (2026-12-17) — restart actions (Phase 8, slice 8.2)
 

@@ -97,7 +97,7 @@ Source: `strategy/calibration.json` (fitted.1). Fault badness: crash 1.0, error 
 - Normal means the demo traffic; a very different harmless pattern can look unusual to the Isolation Forest, and idle periods are rare in training data.
 - The learned detector's blind spots (for example error bursts, where one feature moves and the others dilute it) are shown in the table in section 1, not hidden; the rules cover them.
 - The twin is calibrated and tested on the same stack with few repetitions; no claim is made beyond this stack.
-- CPU and memory faults do not hurt users here; the twin's exposure floor for them is a design judgement.
+- CPU and memory faults do not hurt users on this stack (requests still succeed), so the twin's exposure floor for them is a design judgement. They are still detected and recovered because a saturated or growing process is an early warning of a later crash, but the live runs do not show user harm being prevented.
 - Risk values in the score are judgements, not fitted.
 - The approver in the live runs is a script holding the admin token; a person approves in the demo.
 - Three services, one incident at a time, one admin; production hardening is future work (`docs/FUTURE_WORK.md`).
