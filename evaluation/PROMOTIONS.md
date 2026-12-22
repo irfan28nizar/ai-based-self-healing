@@ -1,6 +1,6 @@
 # Rule promotions
 
-Every change to a decision component's rules is recorded here (PHASE7_PLAN.md section 9). A promotion needs: a `RULES_VERSION` bump, the `python -m simulator compare` and `python -m evaluation compare` diffs, no regression in unsafe proposals, abstention quality or any per-service top-1, an improvement in the targeted metric, and a named human reviewer. Rollback means reverting the PR that bumped the version.
+Every change to a decision component's rules is recorded here (MASTER_ROADMAP.md section 5A, Phase 7 slice 7.5). A promotion needs: a `RULES_VERSION` bump, the `python -m simulator compare` and `python -m evaluation compare` diffs, no regression in unsafe proposals, abstention quality or any per-service top-1, an improvement in the targeted metric, and a named human reviewer. Rollback means reverting the PR that bumped the version.
 
 ## strategy calibration `initial.1` -> `fitted.1` (2026-12-17) — twin action models fitted from live runs (Phase 8, slice 8.6)
 

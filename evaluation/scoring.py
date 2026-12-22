@@ -6,7 +6,7 @@ A *case* is plain data (see cases.py):
      "anomalies": [t, ...], "snapshots": [{t, service, status, cause_code,
      confidence, codes}], "proposals": [{t, action_id, dry_run, status}]}
 
-with times in seconds from a common origin. Definitions (also in PHASE7_PLAN.md):
+with times in seconds from a common origin. Definitions (see MASTER_ROADMAP.md section 5A):
 
 * A *stream* is one service's diagnosis; its state at time T is the latest
   snapshot at or before T, and a `cleared` snapshot ends it.

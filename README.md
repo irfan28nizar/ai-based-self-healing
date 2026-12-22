@@ -19,7 +19,7 @@ The project closes the loop of an AI-based self-healing system: three microservi
 
 The API documentation is available at `/docs` on each service. Each service exposes Prometheus metrics at `/metrics`; the metrics endpoint stays available while application failures are injected. The analyzer likewise reads a 15 s recent window (`RCA_RECENT_WINDOW`) so a fresh dependency failure is named at onset instead of being diluted by earlier healthy traffic. The detector exposes `/health`, `/anomalies`, and `/metrics`. It polls Prometheus every 10 seconds, requires a signal to persist for 20 seconds before opening an anomaly (and, for the error, latency and dependency rules, to still be present in a short recent window, `RECENT_WINDOW`, default 15 s, so a brief burst does not open an anomaly and a fixed fault stops triggering quickly), and waits 30 seconds of normal behavior before resolving it. Active state is held in memory and clears if the detector restarts.
 
-Phase 4 implementation details and acceptance criteria are documented in [PHASE4_PLAN.md](PHASE4_PLAN.md). Phase 5 details are in [PHASE5_PLAN.md](PHASE5_PLAN.md).
+Phase 3 to 8 design, steps and acceptance criteria are recorded in [MASTER_ROADMAP.md](MASTER_ROADMAP.md) section 5A.
 
 ## Development setup
 
@@ -155,7 +155,7 @@ An active diagnosis has this shape (observed values depend on the injected failu
 .venv/bin/python -m simulator baseline                   # rewrite the baseline (review the diff first)
 ```
 
-Each scenario in `simulator/scenarios/*.toml` has an `[expect]` block; a scenario marked `known_failure` documents an open defect and fails the test suite if it starts passing, so the marker is removed deliberately. The twin does not execute PromQL, so the live Compose demo is still the check for query correctness. See [PHASE6_PLAN.md](PHASE6_PLAN.md).
+Each scenario in `simulator/scenarios/*.toml` has an `[expect]` block; a scenario marked `known_failure` documents an open defect and fails the test suite if it starts passing, so the marker is removed deliberately. The twin does not execute PromQL, so the live Compose demo is still the check for query correctness. See [MASTER_ROADMAP.md section 5A](MASTER_ROADMAP.md).
 
 ## Incident recorder (Phase 7)
 
@@ -218,7 +218,7 @@ The services accept bounded, self-expiring stabilisers at `POST /admin/mitigatio
 - [docs/DEMO.md](docs/DEMO.md): scripted live demo for every fault.
 - [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md): measured results (generated from checked-in measurement files).
 - [docs/FUTURE_WORK.md](docs/FUTURE_WORK.md): what is deliberately not built.
-- [PHASE8_PLAN.md](PHASE8_PLAN.md), [MASTER_ROADMAP.md](MASTER_ROADMAP.md), [evaluation/PROMOTIONS.md](evaluation/PROMOTIONS.md): plan, history and rule-change records.
+- [MASTER_ROADMAP.md](MASTER_ROADMAP.md), [evaluation/PROMOTIONS.md](evaluation/PROMOTIONS.md): plan, history and rule-change records.
 
 ## Learned detector: Isolation Forest (Phase 8)
 

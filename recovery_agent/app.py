@@ -1,4 +1,4 @@
-"""Host-side recovery agent (PHASE8_PLAN.md section 7, decision D21).
+"""Host-side recovery agent (MASTER_ROADMAP.md section 5A, decision D21).
 
 What it can do:   POST /restart/{service} for exactly user-service, order-service
                   or payment-service. Nothing else.

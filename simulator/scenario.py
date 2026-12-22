@@ -54,7 +54,7 @@ class Scenario:
     truth: tuple[dict[str, Any], ...] = ()
     description: str = ""
     # Set when the expectation is known to fail today (for example a Phase 5
-    # defect from PHASE6_PLAN.md section 2). A known failure that starts passing
+    # defect from MASTER_ROADMAP.md section 5A, F1-F12). A known failure that starts passing
     # is reported as "unexpected_pass" so the marker gets removed deliberately.
     known_failure: str | None = None
     finding: str = ""
