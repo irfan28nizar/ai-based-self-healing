@@ -13,6 +13,17 @@ from services.root_cause_analyzer import main as analyzer
 
 ROOT = Path(__file__).resolve().parent.parent
 DASHBOARD = json.loads((ROOT / "monitoring/grafana/dashboards/self-healing-overview.json").read_text())
+
+
+def all_panels():
+    """Every panel, including those inside collapsed rows (the dashboard groups detail in rows)."""
+    flat = []
+    for panel in DASHBOARD["panels"]:
+        flat.append(panel)
+        flat.extend(panel.get("panels", []))
+    return flat
+
+
 PROMETHEUS = (ROOT / "monitoring/prometheus.yml").read_text()
 
 
@@ -28,13 +39,13 @@ def exported_metrics():
 
 
 def queries():
-    return [(p["id"], p["title"], t["expr"]) for p in DASHBOARD["panels"] for t in p.get("targets", [])]
+    return [(p["id"], p["title"], t["expr"]) for p in all_panels() for t in p.get("targets", [])]
 
 
 def test_panel_ids_are_unique_and_layout_does_not_overlap():
-    ids = [p["id"] for p in DASHBOARD["panels"]]
+    ids = [p["id"] for p in all_panels()]
     assert len(ids) == len(set(ids))
-    boxes = [(p["gridPos"]["x"], p["gridPos"]["y"], p["gridPos"]["w"], p["gridPos"]["h"], p["id"]) for p in DASHBOARD["panels"]]
+    boxes = [(p["gridPos"]["x"], p["gridPos"]["y"], p["gridPos"]["w"], p["gridPos"]["h"], p["id"]) for p in all_panels()]
     for i, (x, y, w, h, a) in enumerate(boxes):
         assert x + w <= 24
         for X, Y, W, H, b in boxes[i + 1:]:
@@ -66,7 +77,7 @@ def test_every_service_that_exports_metrics_is_scraped():
 
 
 def test_state_panels_use_readable_mappings():
-    by_id = {p["id"]: p for p in DASHBOARD["panels"]}
+    by_id = {p["id"]: p for p in all_panels()}
     mapping = by_id[12]["fieldConfig"]["defaults"]["mappings"][0]["options"]
     assert mapping["1"]["text"] == "DRY RUN" and "LIVE" in mapping["0"]["text"]
     assert "ENGAGED" in by_id[13]["fieldConfig"]["defaults"]["mappings"][0]["options"]["1"]["text"]
