@@ -1,6 +1,6 @@
 # Future Work
 
-What this project deliberately does not do, and why. Each item was out of scope for a final-year demonstration on one machine (decisions D19, D25 and D26 in [PHASE8_PLAN.md](../PHASE8_PLAN.md)).
+What this project deliberately does not do, and why. Each item was out of scope for a final-year demonstration on one machine (decisions D19, D25 and D26 in [MASTER_ROADMAP.md](../MASTER_ROADMAP.md) section 5A).
 
 | Area | Today | Future work |
 | --- | --- | --- |
